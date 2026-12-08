@@ -26,6 +26,8 @@ const DEFAULT = {
   filters: { f: 'egal', z: 'egal', m: 'egal' },
   potw: { week: '', key: '' },
   lastWatchCheck: 0,
+  del: {},       // gelöschte Einträge für den Abgleich: 'r|key' / 'w|key' -> Zeitstempel
+  sync: null,    // { url, key, code, last }
 };
 
 let state;
@@ -35,23 +37,26 @@ state.keys = Object.assign({ tmdb: '', omdb: '', sa: '' }, state.keys);
 state.filters = Object.assign({ f: 'egal', z: 'egal', m: 'egal' }, state.filters);
 
 export const st = state;
+const saveHooks = [];
+export const onSave = fn => saveHooks.push(fn);
 export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('Speichern fehlgeschlagen', e); }
+  saveHooks.forEach(fn => { try { fn(); } catch {} });
 }
 export function resetAll() {
   try { localStorage.removeItem(KEY); } catch {}
   for (const k of Object.keys(localStorage)) if (k.startsWith('tvab:')) localStorage.removeItem(k);
 }
 export function exportData() {
-  const { keys, ...rest } = state;
+  const { keys, sync, ...rest } = state;
   return JSON.stringify({ app: 'tv-abendplaner', at: new Date().toISOString(), data: rest }, null, 1);
 }
 export function importData(text) {
   const o = JSON.parse(text);
   if (!o || o.app !== 'tv-abendplaner' || !o.data) throw new Error('Das ist keine Sicherung dieser App.');
-  const keys = state.keys;
+  const keys = state.keys, sync = state.sync;
   Object.keys(state).forEach(k => delete state[k]);
-  Object.assign(state, structuredClone(DEFAULT), o.data, { keys });
+  Object.assign(state, structuredClone(DEFAULT), o.data, { keys, sync });
   save();
 }
 export const key = (type, id) => `${type}:${id}`;

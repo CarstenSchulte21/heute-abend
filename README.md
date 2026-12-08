@@ -4,7 +4,7 @@ Eine Web-App für das iPhone, die einem Paar abends Filme und Serien vorschlägt
 
 - Daten: TMDB (Titel, Verfügbarkeit über JustWatch), OMDb (IMDb, Rotten Tomatoes), Streaming Availability (Ablaufdaten, Sprachen).
 - Die Schlüssel werden in der App eingegeben und bleiben im Browser des Geräts. Im Code stehen keine Schlüssel.
-- Alle Bewertungen und Listen liegen lokal auf dem Gerät. Sicherung über „Geschmack“ → „Sicherung“.
+- Bewertungen und Listen liegen lokal auf dem Gerät. Optional gleichen zwei iPhones sie über einen eigenen kostenlosen Supabase-Speicher ab („Geschmack“ → „Gemeinsam nutzen“). Sicherung über „Geschmack“ → „Sicherung“.
 - Ohne Schlüssel lässt sich die App im Testdaten-Modus ausprobieren.
 
 Installieren: Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“.

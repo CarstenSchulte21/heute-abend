@@ -1,6 +1,9 @@
 import { st, save, SERVICES, key, resetAll, exportData, importData } from './store.js';
 import * as api from './api.js';
 import * as reco from './reco.js';
+import * as sync from './sync.js';
+const delR = k => { delete st.ratings[k]; (st.del ||= {})['r|' + k] = Date.now(); };
+const delW = k => { delete st.watch[k]; (st.del ||= {})['w|' + k] = Date.now(); };
 
 // ---------- Hilfen ----------
 const $ = s => document.querySelector(s);
@@ -81,9 +84,10 @@ function renderSetup() {
       <h1 style="margin-top:22px">Schluss mit ewigem Suchen.</h1>
       <p style="margin-top:10px">Diese App lernt euren gemeinsamen Geschmack und schlägt jeden Abend ein paar Filme und Serien vor, die in euren Abos und Mediatheken gerade laufen. Dazu ältere Perlen, die euch sonst niemand zeigt.</p>
       <p class="sub">Die Einrichtung dauert etwa 10 Minuten. Alles bleibt auf diesem iPhone.</p>
-      <div class="foot" style="flex-direction:column"><button class="btn primary" data-go="keys">Einrichten</button><button class="btn" id="demo">Erst mit Testdaten ausprobieren</button></div>
+      <div class="foot" style="flex-direction:column"><button class="btn primary" data-go="keys">Einrichten</button><button class="btn" id="demo">Erst mit Testdaten ausprobieren</button><button class="btn" id="join">Ich habe einen Verbindungs-Code</button></div>
     </div>`;
     $('#demo').onclick = () => { st.demo = true; save(); setup.step = 'dienste'; renderSetup(); };
+    $('#join').onclick = () => joinSheet();
   }
   if (s === 'keys') {
     el.innerHTML = `<div class="pad">${stepsBar()}<h1 style="margin-top:14px">Zugangsschlüssel</h1>
@@ -120,7 +124,7 @@ function renderSetup() {
     };
     searchBox($('#fq'), $('#fres'), it => `<button class="ibtn ${st.ratings[it.key] && st.ratings[it.key].fav ? 'on' : ''}" data-fav="${esc(it.key)}">${st.ratings[it.key] && st.ratings[it.key].fav ? '✓' : 'Liebling'}</button>`,
       (it, b) => { rate(it, 3, false, true); b.classList.add('on'); b.textContent = '✓'; draw(); });
-    $('#fsel').onclick = e => { const b = e.target.closest('[data-unfav]'); if (b) { delete st.ratings[b.dataset.unfav]; save(); draw(); } };
+    $('#fsel').onclick = e => { const b = e.target.closest('[data-unfav]'); if (b) { delR(b.dataset.unfav); save(); draw(); } };
     draw();
   }
   if (s === 'vetos') {
@@ -419,7 +423,7 @@ async function detailSheet(it, chosen) {
       <p class="sub" style="margin-top:12px">Verfügbarkeit: JustWatch über TMDB${st.keys.sa || st.demo ? ', Fristen: Streaming Availability' : ''}</p>
     </div>`);
     sheetCtx = (a, b) => {
-      if (a === 'keep') { if (st.watch[it.key]) { delete st.watch[it.key]; save(); b.textContent = 'Auf die Merkliste'; toast('Von der Merkliste genommen'); updatePip(); } else { addWatch(it); b.textContent = 'Gemerkt ✓'; } }
+      if (a === 'keep') { if (st.watch[it.key]) { delW(it.key); save(); b.textContent = 'Auf die Merkliste'; toast('Von der Merkliste genommen'); updatePip(); } else { addWatch(it); b.textContent = 'Gemerkt ✓'; } }
       if (a === 'seen') rateSheet(it);
       if (a === 'pick') { st.pick = { key: it.key, meta: reco.meta(it), at: Date.now() }; st.skips[it.key] = Date.now(); save(); detailSheet(it, true); }
       if (a === 'close') { closeSheet(); if (topItem() && topItem().key === it.key) fly('r'); }
@@ -457,7 +461,7 @@ function rateSheet(it, opts = {}) {
     }
     if (a === 'notseen') { st.pick = null; save(); closeSheet(); banner(); }
     if (a === 'later') closeSheet();
-    if (a === 'del') { delete st.ratings[it.key]; save(); pool = null; closeSheet(); toast('Wertung gelöscht'); if (view === 'geschmack') renderGeschmack(); }
+    if (a === 'del') { delR(it.key); save(); pool = null; closeSheet(); toast('Wertung gelöscht'); if (view === 'geschmack') renderGeschmack(); }
   };
 }
 const asItem = m => ({ key: key(m.type, m.id), type: m.type, id: m.id, t: m.t, y: m.y, poster: m.poster, genres: m.genres || [], kw: m.kw || [], people: m.people || [], cast: [] });
@@ -562,7 +566,7 @@ function renderListe(enter) {
     $('#wbody').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.lf) { lf = b.dataset.lf; renderListe(); }
-      if (b.dataset.del) { delete st.watch[b.dataset.del]; save(); updatePip(); renderListe(); toast('Entfernt'); }
+      if (b.dataset.del) { delW(b.dataset.del); save(); updatePip(); renderListe(); toast('Entfernt'); }
       if (b.dataset.open) { const w = st.watch[b.dataset.open]; w.fresh = false; save(); updatePip(); const it = asItem(w.meta); it.avail = w.status ? { ...w.status } : null; detailSheet(it, false); }
     };
   }
@@ -637,6 +641,7 @@ function renderGeschmack() {
     ${st.demo ? '' : `<h2>Schlüssel</h2>
     <div class="box"><div class="row" style="color:var(--ink)">TMDB ${keyState('tmdb')} · OMDb ${keyState('omdb')} · Streaming Availability ${keyState('sa')}</div>
     <button class="btn wide" id="keys" style="margin-top:10px">Schlüssel ändern</button></div>`}
+    ${syncSection()}
     <h2>Sicherung</h2>
     <p>Alles liegt nur auf diesem iPhone. Eine Sicherung schützt eure Bewertungen, etwa beim Handywechsel.</p>
     <div class="btns" style="margin-top:0"><button class="btn" id="bcopy">Kopieren</button><button class="btn" id="bfile">Als Datei</button></div>
@@ -659,6 +664,7 @@ function renderGeschmack() {
     bindKeys();
     sheetCtx = a => { if (a === 'done') { for (const id of ['tmdb', 'omdb', 'sa']) st.keys[id] = $('#k-' + id).value.trim(); save(); api.prune(); pool = null; closeSheet(); renderGeschmack(); } };
   };
+  bindSync();
   $('#nfx').onchange = e => { const f = e.target.files[0]; if (f) importNetflix(f); };
   $('#bcopy').onclick = async () => { try { await navigator.clipboard.writeText(exportData()); toast('Sicherung kopiert. Zum Beispiel in einer Notiz ablegen.'); } catch { toast('Kopieren ging nicht. Bitte „Als Datei“ nutzen.'); } };
   $('#bfile').onclick = () => {
@@ -709,13 +715,85 @@ async function importNetflix(file) {
   out.innerHTML = `<span class="ok">✓ ${found} Titel übernommen.</span> Sie werden nicht mehr vorgeschlagen.`;
 }
 
+// ---------- Gemeinsam nutzen ----------
+function joinSheet() {
+  openSheet(`<div class="pad" style="padding-top:22px"><button class="close plain" aria-label="Schließen">×</button>
+    <h2 style="margin-top:0">Mit dem anderen iPhone verbinden</h2>
+    <p>Auf dem iPhone, auf dem die App schon eingerichtet ist: „Geschmack“ → „Gemeinsam nutzen“ → „Verbindungs-Code kopieren“. Dann hier einfügen.</p>
+    <textarea class="field" id="jc" rows="4" style="height:auto;padding:12px;font-size:14px" placeholder="HA1.…" autocapitalize="off" spellcheck="false"></textarea>
+    <div id="js" class="sub" style="margin-top:6px"></div>
+    <button class="btn primary wide" data-a="go" style="margin-top:10px">Verbinden</button></div>`);
+  sheetCtx = async a => {
+    if (a !== 'go') return;
+    const out = $('#js');
+    try {
+      const c = sync.parseConnect($('#jc').value);
+      out.textContent = 'Verbinde …';
+      await sync.testConnection(c.url, c.key);
+      st.demo = false; st.sync = { ...c, last: 0 }; save();
+      await sync.syncNow();
+      if (sync.status.err) throw new Error(sync.status.err);
+      closeSheet(); toast('Verbunden. Ihr teilt jetzt alles.');
+      if (st.onboarded) startMain(); else { setup.step = st.keys.tmdb ? 'dienste' : 'keys'; renderSetup(); }
+    } catch (e) { out.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  };
+}
+function syncSection() {
+  if (st.demo) return '';
+  if (!st.sync) return `<h2>Gemeinsam nutzen</h2>
+    <p>Damit beide iPhones immer denselben Stand haben, braucht die App einen kleinen, kostenlosen Online-Speicher bei Supabase. Das richtet ihr einmal ein.</p>
+    <details class="help"><summary>So geht’s (etwa 5 Minuten)</summary><ol>
+      <li>Auf <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a> kostenlos anmelden und „New project“ anlegen. Name egal, Region Frankfurt, Passwort merken.</li>
+      <li>Im Projekt links „SQL Editor“ öffnen, den Befehl unten einfügen und „Run“ tippen.</li>
+      <li>Unter „Project Settings“ → „API“ (oder „Data API“) die „Project URL“ kopieren und unten einfügen.</li>
+      <li>Unter „API Keys“ den „publishable“ bzw. „anon public“ Schlüssel kopieren und unten einfügen.</li></ol>
+      <button class="btn wide" id="sqlc" style="margin:8px 0">SQL-Befehl kopieren</button>
+      <pre style="font-size:12px;white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px">${esc(sync.SQL)}</pre></details>
+    <input class="field" id="su" placeholder="Project URL, z. B. https://abc.supabase.co" autocapitalize="off" spellcheck="false" style="margin-top:8px">
+    <input class="field" id="sk" placeholder="Publishable / anon Schlüssel" autocapitalize="off" spellcheck="false" style="margin-top:8px">
+    <div id="ss" class="sub" style="margin-top:6px"></div>
+    <button class="btn primary wide" id="scon" style="margin-top:8px">Verbinden</button>`;
+  return `<h2>Gemeinsam nutzen</h2>
+    <div class="box"><p style="margin:0"><span class="ok">✓ Verbunden.</span> ${sync.status.err ? `<span class="err">${esc(sync.status.err)}</span>` : `Zuletzt abgeglichen ${esc(ago(st.sync.last) || 'noch nie')}.`}</p>
+    <p class="sub" style="margin:6px 0 0">Für das zweite iPhone: Code kopieren, per AirDrop oder Nachricht schicken und dort beim Start „Ich habe einen Verbindungs-Code“ wählen.</p>
+    <div class="btns"><button class="btn teal" id="scopy">Verbindungs-Code kopieren</button><button class="btn" id="snow">Jetzt abgleichen</button></div>
+    <button class="link" id="soff" style="margin-top:6px">Verbindung trennen</button></div>`;
+}
+function bindSync() {
+  if ($('#sqlc')) $('#sqlc').onclick = async () => { try { await navigator.clipboard.writeText(sync.SQL); toast('SQL-Befehl kopiert'); } catch { toast('Bitte den Text unten markieren und kopieren.'); } };
+  if ($('#scon')) $('#scon').onclick = async () => {
+    const url = $('#su').value.trim(), k = $('#sk').value.trim(), out = $('#ss');
+    if (!/^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(url) || !k) { out.innerHTML = '<span class="err">Bitte Adresse und Schlüssel eintragen.</span>'; return; }
+    out.textContent = 'Prüfe …';
+    try {
+      await sync.testConnection(url, k);
+      st.sync = { url, key: k, code: sync.newCode(), last: 0 }; save();
+      await sync.syncNow();
+      toast('Verbunden'); renderGeschmack();
+    } catch (e) { out.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  };
+  if ($('#scopy')) $('#scopy').onclick = async () => { try { await navigator.clipboard.writeText(sync.connectString()); toast('Code kopiert. Nur an das zweite iPhone schicken.'); } catch { toast('Kopieren ging nicht.'); } };
+  if ($('#snow')) $('#snow').onclick = async () => { $('#snow').textContent = 'Gleiche ab …'; await sync.syncNow(); renderGeschmack(); toast(sync.status.err || 'Abgeglichen'); };
+  if ($('#soff')) $('#soff').onclick = () => { st.sync = null; save(); renderGeschmack(); toast('Verbindung getrennt. Eure Daten bleiben auf diesem iPhone.'); };
+}
+sync.onRemoteChange(() => {
+  if (!st.onboarded) return;
+  if (!$('#v-abend')) return startMain();
+  updatePip(); banner();
+  if (view === 'abend') renderDeck();
+  if (view === 'liste') renderListe();
+  if (view === 'geschmack') renderGeschmack();
+});
+
 // ---------- Start ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 api.prune();
 if (st.onboarded) startMain(); else renderSetup();
+if (st.sync && !st.demo) { sync.syncNow(); setInterval(() => { if (document.visibilityState === 'visible') sync.syncNow(); }, 60000); }
 addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && st.onboarded) {
     if (st.poolAt && Date.now() - st.poolAt > 6 * 36e5 && view === 'abend') { pool = null; loadPool(); }
     banner(); updatePip();
   }
+  if (document.visibilityState === 'visible' && st.sync) sync.syncNow();
 });
