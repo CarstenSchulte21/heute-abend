@@ -1,0 +1,12 @@
+# Heute Abend
+
+Eine Web-App für das iPhone, die einem Paar abends Filme und Serien vorschlägt, die zum gemeinsamen Geschmack passen und gerade in den eigenen Abos und Mediatheken laufen.
+
+- Daten: TMDB (Titel, Verfügbarkeit über JustWatch), OMDb (IMDb, Rotten Tomatoes), Streaming Availability (Ablaufdaten, Sprachen).
+- Die Schlüssel werden in der App eingegeben und bleiben im Browser des Geräts. Im Code stehen keine Schlüssel.
+- Alle Bewertungen und Listen liegen lokal auf dem Gerät. Sicherung über „Geschmack“ → „Sicherung“.
+- Ohne Schlüssel lässt sich die App im Testdaten-Modus ausprobieren.
+
+Installieren: Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
