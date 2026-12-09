@@ -268,7 +268,7 @@ function startMain() {
   el.innerHTML = `
   <section class="view" id="v-abend">
     <header class="top"><div><h1>Heute Abend</h1><div class="sub" id="checked"></div></div><button class="link" id="refresh">Neu prüfen</button></header>
-    <div id="banner"></div><div id="potwslot"></div>
+    <div id="banner"></div>
     <div class="chips" id="chips"></div>
     <div class="stage" id="stage"></div>
     <div class="actions">
@@ -278,6 +278,7 @@ function startMain() {
       <button class="act primary" data-act="yes"><b>▶</b>Das nehmen</button>
     </div>
     <p class="note">Wischen: links „Heute nicht“, rechts „Merken“. Antippen für Details.</p>
+    <div id="potwslot"></div>
   </section>
   <section class="view" id="v-liste"></section>
   <section class="view" id="v-geschmack"></section>`;
@@ -519,7 +520,7 @@ function potw() {
   }
   const m = it || (st.potw.week === wk && st.potw.meta);
   if (!m) { slot.innerHTML = ''; return; }
-  slot.innerHTML = `<button class="potw" id="potw"><span class="gemi">◆</span><span><b>Perle der Woche:</b> ${esc(m.t)} (${esc(m.y)})<br><span class="sub">Warum dieser Film heute noch packt</span></span></button>`;
+  slot.innerHTML = `<button class="potw" id="potw"><span class="gemi">◆</span><span>Perle der Woche: <b>${esc(m.t)}</b> (${esc(m.y)})</span></button>`;
   $('#potw').onclick = () => potwSheet(it || asItem(m));
 }
 async function potwSheet(it) {
