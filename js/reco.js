@@ -62,7 +62,7 @@ export function fromDetails(d, type) {
 export const meta = it => ({ t: it.t, y: it.y, type: it.type, id: it.id, poster: it.poster, genres: it.genres, kw: it.kw, people: it.people });
 // IMDb-Wertung (über OMDb), sonst TMDB-Nutzerwertung als Ersatz
 export const imdbOf = it => it.omdb && it.omdb.imdb != null ? it.omdb.imdb : (it.va || null);
-export const passesImdb = (it, min = st.filters.i) => min === 'egal' || imdbOf(it) == null || imdbOf(it) >= +min;
+export const passesImdb = (it, min = st.imdbMin) => min === 'egal' || imdbOf(it) == null || imdbOf(it) >= +min;
 export const isPearl = it => (it.y && it.y <= YEAR - 15) || (it.votes > 0 && it.votes < 800 && it.va >= 7.2);
 
 // ---------- Profil ----------

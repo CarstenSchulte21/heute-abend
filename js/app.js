@@ -284,13 +284,13 @@ function startMain() {
   $('#refresh').onclick = () => { api.dropCache(k => k.includes('/discover/') || k.includes('/watch/providers?') || k.startsWith('s:')); pool = null; loadPool(true); };
   $('#chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; st.filters[b.dataset.k] = b.dataset.v; save(); chips(); renderDeck(); };
   document.querySelector('#v-abend .actions').onclick = e => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act); };
-  $('#stage').onclick = e => { if (e.target.closest('#retry')) loadPool(); if (e.target.closest('#reset')) { st.skips = {}; save(); renderDeck(); } if (e.target.closest('#loosen')) { st.filters = { f: 'egal', z: 'egal', m: 'egal', i: 'egal' }; save(); chips(); renderDeck(); } };
+  $('#stage').onclick = e => { if (e.target.closest('#retry')) loadPool(); if (e.target.closest('#reset')) { st.skips = {}; save(); renderDeck(); } if (e.target.closest('#loosen')) { st.filters = { ...st.filters, f: 'egal', z: 'egal', m: 'egal' }; save(); chips(); renderDeck(); } };
   chips(); updatePip(); banner();
   const h = location.hash.slice(1);
   show(['liste', 'geschmack'].includes(h) ? h : 'abend');
   loadPool();
 }
-const CH = [['f', [['egal', 'Film & Serie'], ['film', 'Film'], ['serie', 'Serie']]], ['z', [['egal', 'Zeit egal'], ['100', 'bis 100 Min.'], ['130', 'bis 2 Std.']]], ['m', [['egal', 'jede Laune'], ['leicht', 'leicht'], ['spannend', 'spannend'], ['anspruchsvoll', 'anspruchsvoll']]], ['i', [['egal', 'IMDb egal'], ['6.5', 'IMDb ab 6,5'], ['7', 'IMDb ab 7,0'], ['7.5', 'IMDb ab 7,5']]]];
+const CH = [['f', [['egal', 'Film & Serie'], ['film', 'Film'], ['serie', 'Serie']]], ['z', [['egal', 'Zeit egal'], ['100', 'bis 100 Min.'], ['130', 'bis 2 Std.']]], ['m', [['egal', 'jede Laune'], ['leicht', 'leicht'], ['spannend', 'spannend'], ['anspruchsvoll', 'anspruchsvoll']]]];
 function chips() { $('#chips').innerHTML = CH.map(([k, o]) => `<div class="chipgrp">${o.map(([v, l]) => `<button class="chip" data-k="${k}" data-v="${v}" aria-pressed="${st.filters[k] === v}">${l}</button>`).join('')}</div>`).join(''); }
 function show(v) {
   view = v;
@@ -343,7 +343,7 @@ function renderDeck() {
   current = reco.deck(pool);
   document.querySelectorAll('#v-abend .act').forEach(b => b.disabled = !current.length);
   if (!current.length) {
-    const filtered = ['f', 'z', 'm', 'i'].some(k => st.filters[k] !== 'egal');
+    const filtered = ['f', 'z', 'm'].some(k => st.filters[k] !== 'egal');
     stage.innerHTML = `<div class="empty"><div><b>Nichts mehr im Stapel.</b><br>${filtered ? 'Mit dieser Auswahl findet sich gerade nichts.<br><br><button class="btn" id="loosen">Auswahl zurücksetzen</button>' : 'Alles für heute aussortiert.<br><br><button class="btn" id="reset">„Heute nicht“ zurücksetzen</button>'}</div></div>`;
     return;
   }
@@ -658,6 +658,10 @@ function renderGeschmack() {
     <h2>Liebling hinzufügen</h2>
     <input class="field" id="gq" type="search" placeholder="Titel suchen" autocomplete="off" enterkeyhint="search"><ul class="list" id="gres"></ul>
     <h2>Nie vorschlagen</h2><div class="tags" id="vt">${vetoTags()}</div>
+    <h2>Mindestwertung IMDb</h2>
+    <p>Titel unter dieser Wertung werden nicht vorgeschlagen.${st.keys.omdb || st.demo ? '' : ' Ohne OMDb-Schlüssel gilt ersatzweise die TMDB-Wertung.'}</p>
+    <input type="range" id="imdb" min="5.9" max="8.5" step="0.1" value="${st.imdbMin === 'egal' ? 5.9 : st.imdbMin}" aria-label="Mindestwertung IMDb">
+    <div class="rangel"><span>alles</span><span id="imdbl" style="font-weight:600"></span><span>nur Spitze</span></div>
     <h2>Perlen-Anteil</h2>
     <input type="range" id="gems" min="0" max="3" step="1" value="${st.gems}" aria-label="Perlen-Anteil">
     <div class="rangel"><span>eher aktuell</span><span id="gemsl"></span><span>entdeckerfreudig</span></div>
@@ -682,6 +686,10 @@ function renderGeschmack() {
   const gl = () => $('#gemsl').textContent = st.gems === 0 ? 'keine Pflicht' : `${st.gems} von 5`;
   gl();
   $('#gems').oninput = e => { st.gems = +e.target.value; save(); gl(); };
+  const il = () => $('#imdbl').textContent = st.imdbMin === 'egal' ? 'kein Filter' : 'ab ' + num((+st.imdbMin).toFixed(1));
+  il();
+  $('#imdb').oninput = e => { const v = +e.target.value; st.imdbMin = v < 6 ? 'egal' : v.toFixed(1); il(); };
+  $('#imdb').onchange = () => { save(); pool = null; };
   $('#vt').onclick = vetoClick;
   bindSvc(() => { pool = null; });
   $('#rated').onclick = e => { const b = e.target.closest('[data-rate]'); if (b) rateSheet(asItem(st.ratings[b.dataset.rate].meta)); };

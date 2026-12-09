@@ -19,7 +19,7 @@ export const enabled = () => !!(st.demo || (st.keys.anthropic || '').trim());
 // Fingerabdruck des Geschmacks: ändert er sich, lohnt eine neue Auswahl
 function sig() {
   const r = Object.entries(st.ratings).map(([k, v]) => k + v.r).sort().join(',') + Object.entries(st.seen).filter(([, v]) => v.d != null).map(([k, v]) => k + v.d).sort().join(',');
-  return [r.length, hash(r), Object.keys(st.seen).length, st.vetos.join('.'), st.gems, st.services.join('.'), st.model, st.filters.i].join('|');
+  return [r.length, hash(r), Object.keys(st.seen).length, st.vetos.join('.'), st.gems, st.services.join('.'), st.model, st.imdbMin].join('|');
 }
 function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 
