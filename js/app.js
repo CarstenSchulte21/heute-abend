@@ -231,6 +231,7 @@ function rate(it, r, again = false, fav = false) {
   st.ratings[it.key] = { r, again, fav: fav || (prev && prev.fav) || false, at: Date.now(), meta: reco.meta(it) };
   delete st.seen[it.key];
   if (st.watch[it.key]) { delW(it.key); updatePip(); }
+  if (st.nope) delete st.nope[it.key];
   if (st.pick && st.pick.key === it.key) st.pick = null;
   save(); pool = pool && pool.filter(x => x.key !== it.key);
   enrichMeta(it.key, it);
@@ -244,6 +245,7 @@ async function enrichMeta(k, it) {
   } catch {}
 }
 function addWatch(it) {
+  if (st.nope) delete st.nope[it.key];
   st.watch[it.key] = { added: Date.now(), meta: reco.meta(it), info: infoOf(it), status: it.avail && it.avail.checked ? slimAvail(it.avail) : null };
   save(); toast('Auf der Merkliste'); updatePip();
   if (!st.watch[it.key].status) checkWatch(it.key).then(() => { if (view === 'liste') renderListe(); });
@@ -385,7 +387,13 @@ function fly(dir) {
 }
 function act(kind) {
   const it = topItem(); if (!it) return;
-  if (kind === 'no') { st.skips[it.key] = Date.now(); save(); toast('Heute nicht'); fly('l'); }
+  if (kind === 'no') {
+    st.skips[it.key] = Date.now();
+    // Links wischen ist ein leises Signal: gefällt eher nicht
+    (st.nope ||= {})[it.key] = { at: Date.now(), meta: reco.meta(it) };
+    const ks = Object.keys(st.nope); if (ks.length > 300) ks.sort((a, b) => st.nope[a].at - st.nope[b].at).slice(0, ks.length - 300).forEach(k => delete st.nope[k]);
+    save(); toast('Heute nicht · merken wir uns'); fly('l');
+  }
   if (kind === 'keep') { st.skips[it.key] = Date.now(); addWatch(it); save(); fly('r'); }
   if (kind === 'seen') rateSheet(it);
   if (kind === 'yes') detailSheet(it, true);

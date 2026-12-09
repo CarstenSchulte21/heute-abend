@@ -66,7 +66,7 @@ const SHARED_CFG = ['services', 'vetos', 'gems', 'potw', 'pick', 'model', 'imdbM
 const cfgOf = s => JSON.stringify(SHARED_CFG.map(k => s[k] ?? null));
 function snapshot() {
   return {
-    v: 1, ratings: st.ratings, seen: st.seen, skips: st.skips, watch: st.watch, del: st.del || {},
+    v: 1, ratings: st.ratings, seen: st.seen, skips: st.skips, nope: st.nope || {}, watch: st.watch, del: st.del || {},
     services: st.services, vetos: st.vetos, gems: st.gems, potw: st.potw, pick: st.pick || null, model: st.model, imdbMin: st.imdbMin || 'egal', critic: st.critic || null,
     lastWatchCheck: st.lastWatchCheck, onboarded: st.onboarded, keys: st.keys, cfgAt: st.cfgAt || 0,
   };
@@ -94,11 +94,13 @@ function merge(l, r) {
   }
   const skips = { ...(r.skips || {}) };
   for (const [k, t] of Object.entries(l.skips || {})) skips[k] = Math.max(t, skips[k] || 0);
+  const nope = mergeMap(l.nope, r.nope, 'at');
+  for (const k of Object.keys(nope)) if (watch[k] || ratings[k]) delete nope[k];
   const cfg = (l.cfgAt || 0) >= (r.cfgAt || 0) ? l : r;
   const keys = { ...l.keys };
   for (const k of ['tmdb', 'omdb', 'sa', 'anthropic']) if (!keys[k] && r.keys && r.keys[k]) keys[k] = r.keys[k];
   return {
-    v: 1, ratings, seen, watch, skips, del,
+    v: 1, ratings, seen, watch, skips, nope, del,
     services: cfg.services, vetos: cfg.vetos, gems: cfg.gems, potw: cfg.potw, pick: cfg.pick, model: cfg.model || st.model, imdbMin: cfg.imdbMin || st.imdbMin || 'egal', cfgAt: cfg.cfgAt || 0,
     critic: r.critic && r.critic.model !== 'demo' && (r.critic.at || 0) > ((l.critic && l.critic.at) || 0) ? r.critic : (l.critic || null),
     lastWatchCheck: Math.max(l.lastWatchCheck || 0, r.lastWatchCheck || 0),

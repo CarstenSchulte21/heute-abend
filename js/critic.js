@@ -19,7 +19,7 @@ export const enabled = () => !!(st.demo || (st.keys.anthropic || '').trim());
 // Fingerabdruck des Geschmacks: ändert er sich, lohnt eine neue Auswahl
 function sig() {
   const r = Object.entries(st.ratings).map(([k, v]) => k + v.r).sort().join(',') + Object.entries(st.seen).filter(([, v]) => v.d != null).map(([k, v]) => k + v.d).sort().join(',');
-  return [r.length, hash(r), Object.keys(st.seen).length, st.vetos.join('.'), st.gems, st.services.join('.'), st.model, st.imdbMin].join('|');
+  return [r.length, hash(r), Object.keys(st.seen).length, Math.floor((Object.keys(st.nope || {}).length + Object.keys(st.watch).length) / 10), st.vetos.join('.'), st.gems, st.services.join('.'), st.model, st.imdbMin].join('|');
 }
 function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 
@@ -140,6 +140,9 @@ function tasteText() {
   const nfx = Object.values(st.seen).filter(s => s.d != null && s.meta && s.meta.t);
   const by = r => [...rated.filter(x => x.r === r).map(x => '- ' + line(x.meta) + (x.again ? ' – würden wir nochmal schauen' : '') + (x.fav ? ' – Liebling' : '')),
     ...nfx.filter(s => s.d === r).slice(0, 40).map(s => '- ' + line(s.meta) + ` – aus dem Netflix-Verlauf: ${s.n} von ${s.eps} Folgen ${s.d >= 2 ? 'geschaut' : 'geschaut, dann abgebrochen'}`)].join('\n') || '- (keine)';
+  const short = m => `${m.t}${m.y ? ` (${m.y})` : ''}`;
+  const likes = Object.values(st.watch).filter(w => w.meta && w.meta.t).sort((a, b) => b.added - a.added).slice(0, 50).map(w => short(w.meta)).join('; ');
+  const nopes = Object.values(st.nope || {}).filter(n => n.meta && n.meta.t).sort((a, b) => b.at - a.at).slice(0, 60).map(n => short(n.meta)).join('; ');
   const seen = Object.values(st.seen).filter(s => s.d == null && s.meta && s.meta.t).slice(0, 150).map(s => s.meta.t).join('; ');
   return `IHRE BEWERTUNGEN
 Großartig:
@@ -150,7 +153,7 @@ Ging so:
 ${by(1)}
 Nicht unser Fall:
 ${by(0)}
-${seen ? `\nSchon gesehen (ohne Wertung, nicht vorschlagen): ${seen}\n` : ''}
+${likes ? `\nAuf die Merkliste gelegt, also "mehr davon" (noch nicht gesehen): ${likes}\n` : ''}${nopes ? `\nVon euch weggewischt, also "eher nicht" (leises Signal, nicht so stark wie eine Wertung): ${nopes}\n` : ''}${seen ? `\nSchon gesehen (ohne Wertung, nicht vorschlagen): ${seen}\n` : ''}
 Nie vorschlagen: ${st.vetos.map(g => reco.GL[g]).join(', ') || 'nichts'}
 Ihre Dienste: ${st.services.map(s => SERVICES[s].n).join(', ')}
 Gewünschter Anteil älterer Perlen: ${st.gems} von 5 Vorschlägen

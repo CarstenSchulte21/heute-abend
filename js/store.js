@@ -22,6 +22,7 @@ const DEFAULT = {
   ratings: {},   // key 'movie:123' -> { r: 0..3, again, at, meta }
   seen: {},      // key -> { at, meta, src }  (gesehen ohne Wertung, z. B. Netflix-Import)
   skips: {},     // key -> Zeitstempel "Heute nicht"
+  nope: {},      // key -> { at, meta }: nach links gewischt = gefällt eher nicht
   watch: {},     // key -> { added, meta, status, wasAvail, fresh }
   vetos: ['horror'],
   gems: 1,
