@@ -163,7 +163,7 @@ function keysForm() {
       `<li>Auf <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> ein Konto anlegen (nicht dasselbe wie das Claude-Abo).</li>
        <li>Unter „Billing“ ein kleines Guthaben aufladen, z. B. 10 €, und unter „Limits“ ein Monatslimit setzen, z. B. 10 €.</li>
        <li>Unter „API Keys“ → „Create Key“ einen Schlüssel anlegen, kopieren und oben einfügen.</li>
-       <li>Kosten: etwa 12 Cent pro Abend mit Opus, 6 Cent mit Sonnet. Das Modell lässt sich unter „Geschmack“ wählen.</li>`);
+       <li>Kosten: etwa 15 Cent pro Abend mit Opus, 8 Cent mit Sonnet. Das Modell lässt sich unter „Geschmack“ wählen.</li>`);
 }
 async function checkKey(id) {
   const inp = $('#k-' + id), out = $('#ks-' + id);
@@ -663,7 +663,7 @@ function renderGeschmack() {
     <div class="rangel"><span>eher aktuell</span><span id="gemsl"></span><span>entdeckerfreudig</span></div>
     <h2>Eure Dienste</h2><div class="svcgrid">${svcChecks()}</div>
     <h2>Netflix-Verlauf übernehmen</h2>
-    <p>Was ihr bei Netflix schon gesehen habt, wird dann nicht mehr vorgeschlagen und fließt leicht in euer Profil ein.</p>
+    <p>Was ihr bei Netflix schon gesehen habt, wird dann nicht mehr vorgeschlagen. Serien, die ihr (fast) ganz geschaut habt, zählen als „hat gefallen“, früh abgebrochene als „nicht euer Fall“. ${(() => { const v = Object.values(st.seen); const a = v.filter(x => x.d >= 2).length, b = v.filter(x => x.d === 0).length; return a || b ? `<br><span class="sub">Aktuell: ${a} gefallen, ${b} abgebrochen.</span>` : v.some(x => x.src === 'netflix') ? '<br><span class="sub">Euer Verlauf ist noch im alten Format. Bitte die Datei einmal neu laden, damit Gefallen und Abbrüche zählen.</span>' : ''; })()}</p>
     <details class="help"><summary>So bekommt ihr die Datei</summary><ol>
       <li>Auf netflix.com im Browser anmelden, euer Profil wählen.</li>
       <li>Konto → Profil → „Titelverlauf“ öffnen (<a href="https://help.netflix.com/de/node/101917" target="_blank" rel="noopener">Netflix-Hilfe</a>).</li>
@@ -728,7 +728,7 @@ function criticSection() {
       ${c ? `<p class="sub" style="margin-top:8px">Zuletzt ausgewählt ${esc(ago(c.at))}.${cost} Neu gewählt wird einmal am Tag, nach neuen Bewertungen oder mit „Neu prüfen“.</p>` : ''}
       ${st.demo ? '' : `<div class="filters" style="margin-top:8px">${Object.entries(critic.MODELS).map(([k, m]) => `<button class="chip" data-model="${k}" aria-pressed="${st.model === k}">${esc(m.n)}</button>`).join('')}</div>
       <p class="sub" style="margin-top:4px">${esc(critic.MODELS[st.model].d)}</p>`}`
-    : `<p>Mit einem eigenen Anthropic-Schlüssel übernimmt Claude die Auswahl als Filmkritiker und begründet jeden Vorschlag. Kosten etwa 2 bis 4 € im Monat.</p><button class="btn primary wide" id="ckeys">Claude-Schlüssel eintragen</button>`}`;
+    : `<p>Mit einem eigenen Anthropic-Schlüssel übernimmt Claude die Auswahl als Filmkritiker und begründet jeden Vorschlag. Kosten etwa 3 bis 5 € im Monat.</p><button class="btn primary wide" id="ckeys">Claude-Schlüssel eintragen</button>`}`;
 }
 
 // Netflix-Titelverlauf (CSV) übernehmen
@@ -749,7 +749,7 @@ async function importNetflix(file) {
   }
   const all = [...names.entries()].slice(0, 400);
   if (!all.length) { out.textContent = 'In der Datei wurden keine Titel gefunden.'; return; }
-  let done = 0, found = 0;
+  let done = 0, found = 0, liked = 0, dropped = 0;
   out.innerHTML = `<div class="progress"><i id="nbar" style="width:0"></i></div><span id="ntxt">Gleiche ${all.length} Titel ab …</span>`;
   let i = 0;
   await Promise.all(Array.from({ length: 4 }, async () => {
@@ -759,7 +759,25 @@ async function importNetflix(file) {
         const r = await reco.search(name);
         const want = e.series || e.n > 1 ? 'tv' : 'movie';
         const hit = r.find(x => x.type === want && x.t.toLowerCase() === name.toLowerCase()) || r.find(x => x.t.toLowerCase() === name.toLowerCase()) || r.find(x => x.type === want);
-        if (hit && !st.ratings[hit.key]) { st.seen[hit.key] = { at: Date.now(), meta: reco.meta(hit), src: 'netflix' }; found++; }
+        if (hit && !st.ratings[hit.key]) {
+          const s = { at: Date.now(), meta: reco.meta(hit), src: 'netflix' };
+          if (hit.type === 'tv') {
+            // Wie weit geschaut? Komplett = hat gefallen, früh abgebrochen = hat nicht gefallen
+            try {
+              const d = await api.details('tv', hit.id);
+              const eps = d.number_of_episodes || 0;
+              s.meta = reco.meta(reco.fromDetails(d, 'tv'));
+              if (eps) {
+                s.n = Math.min(e.n, eps); s.eps = eps;
+                const q = s.n / eps;
+                if (q >= 0.6 || s.n >= 30) { s.d = 3; liked++; }
+                else if (q >= 0.3) { s.d = 2; liked++; }
+                else if (eps >= 4 && s.n <= Math.max(2, eps * 0.2)) { s.d = 0; dropped++; }
+              }
+            } catch {}
+          }
+          st.seen[hit.key] = s; found++;
+        }
       } catch {}
       done++;
       const bar = $('#nbar'); if (bar) bar.style.width = (done / all.length * 100) + '%';
@@ -767,7 +785,7 @@ async function importNetflix(file) {
     }
   }));
   save(); pool = null;
-  out.innerHTML = `<span class="ok">✓ ${found} Titel übernommen.</span> Sie werden nicht mehr vorgeschlagen.`;
+  out.innerHTML = `<span class="ok">✓ ${found} Titel übernommen.</span> Sie werden nicht mehr vorgeschlagen.${liked || dropped ? ` Daraus gelernt: ${liked} ${liked === 1 ? 'Serie habt' : 'Serien habt'} ihr (fast) ganz geschaut, das zählt als „hat gefallen“. ${dropped} habt ihr früh abgebrochen, das zählt als „nicht euer Fall“. Eigene Wertungen gehen immer vor.` : ''}`;
 }
 
 // ---------- Gemeinsam nutzen ----------

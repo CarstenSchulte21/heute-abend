@@ -7,8 +7,8 @@ import * as reco from './reco.js';
 import * as demo from './demo.js';
 
 export const MODELS = {
-  'claude-opus-5-5': { n: 'Claude Opus 5.5', d: 'beste Begründungen, etwa 12 Cent pro Abend' },
-  'claude-sonnet-5-5': { n: 'Claude Sonnet 5.5', d: 'etwas knapper, etwa 6 Cent pro Abend' },
+  'claude-opus-5-5': { n: 'Claude Opus 5.5', d: 'beste Begründungen, etwa 15 Cent pro Abend' },
+  'claude-sonnet-5-5': { n: 'Claude Sonnet 5.5', d: 'etwas knapper, etwa 8 Cent pro Abend' },
 };
 const URL_ = 'https://api.anthropic.com/v1/messages';
 const today = () => new Date().toLocaleDateString('sv-SE');
@@ -18,7 +18,7 @@ export const enabled = () => !!(st.demo || (st.keys.anthropic || '').trim());
 
 // Fingerabdruck des Geschmacks: ändert er sich, lohnt eine neue Auswahl
 function sig() {
-  const r = Object.entries(st.ratings).map(([k, v]) => k + v.r).sort().join(',');
+  const r = Object.entries(st.ratings).map(([k, v]) => k + v.r).sort().join(',') + Object.entries(st.seen).filter(([, v]) => v.d != null).map(([k, v]) => k + v.d).sort().join(',');
   return [r.length, hash(r), Object.keys(st.seen).length, st.vetos.join('.'), st.gems, st.services.join('.'), st.model].join('|');
 }
 function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
@@ -83,7 +83,7 @@ const SYSTEM = `Du bist ein erfahrener, leidenschaftlicher Filmkritiker mit enzy
 So arbeitest du:
 - Lies ihre Bewertungen wie ein Kritiker: Was verbindet die Titel, die sie großartig fanden? Tonfall, Erzählweise, Tempo, Figuren, Humor, Regiehandschrift, Themen. Und was trennt sie von denen, die ihnen nicht gefielen? Daraus leitest du ihren Geschmack ab, nicht aus Genre-Etiketten.
 - Wähle aus den Kandidaten diejenigen, die wirklich zu diesem Geschmack passen. Lieber ein überraschender, aber treffender Titel als ein naheliegender Blockbuster. Qualität zählt: keine mittelmäßigen Titel, nur weil das Genre stimmt.
-- Begründe jede Wahl in 2 bis 3 Sätzen auf Deutsch, konkret und mit Haltung, wie in einer guten Kritik. Beziehe dich, wo es trägt, ausdrücklich auf einen oder zwei Titel, die sie bewertet haben, und sag, was genau verbindet (zum Beispiel "derselbe trockene Humor wie in Fargo" oder "erzählt so geduldig wie Paris, Texas"). Wenn es einen ehrlichen Haken gibt (langsamer Einstieg, Untertitel, harte Szenen), nenne ihn kurz.
+- Begründe jede Wahl in 4 bis 5 Sätzen auf Deutsch, konkret und mit Haltung, wie in einer guten Kritik. Beziehe dich, wo es trägt, ausdrücklich auf einen oder zwei Titel, die sie bewertet haben, und sag, was genau verbindet (zum Beispiel "derselbe trockene Humor wie in Fargo" oder "erzählt so geduldig wie Paris, Texas"). Sag, was den Titel handwerklich oder erzählerisch auszeichnet (Regie, Drehbuch, Schauspiel, Atmosphäre, Tempo), und für welche Art Abend er sich eignet. Wenn es einen ehrlichen Haken gibt (langsamer Einstieg, Untertitel, harte Szenen), nenne ihn kurz.
 - Keine Inhaltsangabe nacherzählen, keine Spoiler, keine Floskeln wie "ein Muss", "atemberaubend", "Meisterwerk", "fesselnd von der ersten Minute".
 - Ältere Perlen: Schlage zusätzlich Titel vor, die mindestens 15 Jahre alt oder abseits des Mainstreams sind und die heute kaum jemand empfiehlt, die aber genau zu ihnen passen. Die App prüft danach selbst, ob sie bei ihren Diensten laufen; nenne deshalb Titel, die in Deutschland plausibel bei Streamingdiensten oder in den Mediatheken von ARD, ZDF oder Arte zu finden sind.
 - Nichts vorschlagen, was sie schon gesehen oder bewertet haben, und nichts aus den ausgeschlossenen Genres.`;
@@ -94,12 +94,12 @@ const SCHEMA = {
     geschmack: { type: 'string', description: 'Ihr Geschmack in 2 Sätzen, wie ein Kritiker ihn zusammenfasst.' },
     picks: {
       type: 'array',
-      description: 'Die besten Kandidaten für heute, bester zuerst, 8 bis 12 Stück.',
+      description: 'Die besten Kandidaten für heute, bester zuerst, 12 bis 16 Stück.',
       items: {
         type: 'object',
         properties: {
           key: { type: 'string', description: 'Schlüssel des Kandidaten genau wie angegeben, z. B. movie:123' },
-          why: { type: 'string', description: '2 bis 3 Sätze Begründung' },
+          why: { type: 'string', description: '4 bis 5 Sätze Kritik und Begründung' },
           ref: { type: 'string', description: 'Titel eines bewerteten Lieblings, auf den sich die Begründung stützt, sonst leer' },
         },
         required: ['key', 'why', 'ref'], additionalProperties: false,
@@ -115,7 +115,7 @@ const SCHEMA = {
           original_title: { type: 'string' },
           year: { type: 'integer' },
           type: { type: 'string', enum: ['movie', 'tv'] },
-          why: { type: 'string', description: '2 bis 3 Sätze Begründung' },
+          why: { type: 'string', description: '4 bis 5 Sätze Kritik und Begründung' },
           ref: { type: 'string' },
         },
         required: ['title', 'original_title', 'year', 'type', 'why', 'ref'], additionalProperties: false,
@@ -137,8 +137,10 @@ const SCHEMA = {
 function tasteText() {
   const rated = Object.values(st.ratings).filter(r => r.meta && r.meta.t).sort((a, b) => b.r - a.r || b.at - a.at).slice(0, 160);
   const line = m => `${m.t}${m.y ? ` (${m.y}` : ' ('}${m.type === 'tv' ? ', Serie' : ', Film'}${m.people && m.people.length ? ', ' + m.people[0] : ''})`;
-  const by = r => rated.filter(x => x.r === r).map(x => '- ' + line(x.meta) + (x.again ? ' – würden wir nochmal schauen' : '') + (x.fav ? ' – Liebling' : '')).join('\n') || '- (keine)';
-  const seen = Object.values(st.seen).filter(s => s.meta && s.meta.t).slice(0, 150).map(s => s.meta.t).join('; ');
+  const nfx = Object.values(st.seen).filter(s => s.d != null && s.meta && s.meta.t);
+  const by = r => [...rated.filter(x => x.r === r).map(x => '- ' + line(x.meta) + (x.again ? ' – würden wir nochmal schauen' : '') + (x.fav ? ' – Liebling' : '')),
+    ...nfx.filter(s => s.d === r).slice(0, 40).map(s => '- ' + line(s.meta) + ` – aus dem Netflix-Verlauf: ${s.n} von ${s.eps} Folgen ${s.d >= 2 ? 'geschaut' : 'geschaut, dann abgebrochen'}`)].join('\n') || '- (keine)';
+  const seen = Object.values(st.seen).filter(s => s.d == null && s.meta && s.meta.t).slice(0, 150).map(s => s.meta.t).join('; ');
   return `IHRE BEWERTUNGEN
 Großartig:
 ${by(3)}
@@ -202,10 +204,10 @@ export async function run(pool, onStep = () => {}) {
     onStep('Claude sichtet als Filmkritiker … das dauert etwa eine halbe Minute');
     const d = await call({
       model: st.model,
-      max_tokens: 16000,
+      max_tokens: 24000,
       system: SYSTEM,
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
-      messages: [{ role: 'user', content: `${tasteText()}\n\nKANDIDATEN, DIE HEUTE BEI IHREN DIENSTEN LAUFEN (Schlüssel | Titel | Jahr | Art | Genres | Regie/Macher | Wertung | Dienst | Inhalt):\n${candText(cands)}\n\nWähle 8 bis 12 Kandidaten und schlage 5 bis 8 ältere Perlen außerhalb der Liste vor. Bestimme eine Perle der Woche.` }],
+      messages: [{ role: 'user', content: `${tasteText()}\n\nKANDIDATEN, DIE HEUTE BEI IHREN DIENSTEN LAUFEN (Schlüssel | Titel | Jahr | Art | Genres | Regie/Macher | Wertung | Dienst | Inhalt):\n${candText(cands)}\n\nWähle 12 bis 16 Kandidaten und schlage 5 bis 8 ältere Perlen außerhalb der Liste vor. Bestimme eine Perle der Woche.` }],
     });
     if (d.stop_reason === 'refusal') throw new CriticError('Claude wollte diese Auswahl nicht treffen.', 'http');
     const txt = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');

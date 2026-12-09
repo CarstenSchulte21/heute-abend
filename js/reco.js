@@ -75,7 +75,8 @@ export function profile() {
     if (m.y) { const d = Math.floor(m.y / 10) * 10; p.d[d] = (p.d[d] || 0) + w; }
   };
   for (const r of Object.values(st.ratings)) add(r.meta, W[r.r]);
-  for (const s of Object.values(st.seen)) add(s.meta, 0.3);
+  // Netflix-Verlauf: komplett geschaute Serien zählen als Gefallen, abgebrochene als Nicht-Gefallen
+  for (const s of Object.values(st.seen)) add(s.meta, s.d != null ? W[s.d] * 0.8 : 0.3);
   return p;
 }
 export function topGenres(p, n = 3) {
@@ -162,7 +163,6 @@ export function whyText(it, b) {
     if (b.shared.g.length) parts.push(`${b.shared.g.slice(0, 2).map(g => GL[g]).join(' und ')} wie bei ${b.t}${b.shared.k >= 2 ? `, mit ${b.shared.k} gemeinsamen Motiven` : ''}.`);
   }
   if (!parts.length && it.genres.length) parts.push(`${it.genres.slice(0, 2).map(g => GL[g]).join(', ')} aus eurem Lieblingsbereich.`);
-  if (it.y && it.y <= YEAR - 15) parts.push(`Aus den ${decade(it.y)}, von den Diensten kaum beworben.`);
   if (it.tagline) parts.push(`„${it.tagline}“`);
   return parts.join(' ');
 }

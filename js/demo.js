@@ -78,7 +78,7 @@ export async function tmdb(path, params) {
     if (!o) throw new Error('nicht gefunden');
     const d = list(o);
     delete d.genre_ids; d.genres = o.g.map(id => ({ id }));
-    if (o.type === 'movie') d.runtime = o.rt_min; else { d.episode_run_time = [o.rt_min]; d.number_of_seasons = 3; d.status = 'Ended'; d.created_by = [{ name: o.by }]; }
+    if (o.type === 'movie') d.runtime = o.rt_min; else { d.episode_run_time = [o.rt_min]; d.number_of_seasons = 3; d.number_of_episodes = 20; d.status = 'Ended'; d.created_by = [{ name: o.by }]; }
     d.keywords = o.type === 'movie' ? { keywords: o.kw.map(name => ({ name })) } : { results: o.kw.map(name => ({ name })) };
     d.credits = { crew: o.type === 'movie' ? [{ job: 'Director', name: o.by }] : [], cast: [] };
     d.external_ids = { imdb_id: 'tt' + o.id };
