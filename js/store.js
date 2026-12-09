@@ -25,7 +25,7 @@ const DEFAULT = {
   watch: {},     // key -> { added, meta, status, wasAvail, fresh }
   vetos: ['horror'],
   gems: 1,
-  filters: { f: 'egal', z: 'egal', m: 'egal' },
+  filters: { f: 'egal', z: 'egal', m: 'egal', i: 'egal' },
   potw: { week: '', key: '' },
   lastWatchCheck: 0,
   del: {},       // gelöschte Einträge für den Abgleich: 'r|key' / 'w|key' -> Zeitstempel
@@ -37,7 +37,7 @@ try { state = Object.assign(structuredClone(DEFAULT), JSON.parse(localStorage.ge
 catch { state = structuredClone(DEFAULT); }
 state.keys = Object.assign({ tmdb: '', omdb: '', sa: '', anthropic: '' }, state.keys);
 if (!state.model) state.model = 'claude-opus-5-5';
-state.filters = Object.assign({ f: 'egal', z: 'egal', m: 'egal' }, state.filters);
+state.filters = Object.assign({ f: 'egal', z: 'egal', m: 'egal', i: 'egal' }, state.filters);
 
 export const st = state;
 const saveHooks = [];

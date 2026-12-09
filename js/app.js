@@ -284,13 +284,13 @@ function startMain() {
   $('#refresh').onclick = () => { api.dropCache(k => k.includes('/discover/') || k.includes('/watch/providers?') || k.startsWith('s:')); pool = null; loadPool(true); };
   $('#chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; st.filters[b.dataset.k] = b.dataset.v; save(); chips(); renderDeck(); };
   document.querySelector('#v-abend .actions').onclick = e => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act); };
-  $('#stage').onclick = e => { if (e.target.closest('#retry')) loadPool(); if (e.target.closest('#reset')) { st.skips = {}; save(); renderDeck(); } if (e.target.closest('#loosen')) { st.filters = { f: 'egal', z: 'egal', m: 'egal' }; save(); chips(); renderDeck(); } };
+  $('#stage').onclick = e => { if (e.target.closest('#retry')) loadPool(); if (e.target.closest('#reset')) { st.skips = {}; save(); renderDeck(); } if (e.target.closest('#loosen')) { st.filters = { f: 'egal', z: 'egal', m: 'egal', i: 'egal' }; save(); chips(); renderDeck(); } };
   chips(); updatePip(); banner();
   const h = location.hash.slice(1);
   show(['liste', 'geschmack'].includes(h) ? h : 'abend');
   loadPool();
 }
-const CH = [['f', [['egal', 'Film & Serie'], ['film', 'Film'], ['serie', 'Serie']]], ['z', [['egal', 'Zeit egal'], ['100', 'bis 100 Min.'], ['130', 'bis 2 Std.']]], ['m', [['egal', 'jede Laune'], ['leicht', 'leicht'], ['spannend', 'spannend'], ['anspruchsvoll', 'anspruchsvoll']]]];
+const CH = [['f', [['egal', 'Film & Serie'], ['film', 'Film'], ['serie', 'Serie']]], ['z', [['egal', 'Zeit egal'], ['100', 'bis 100 Min.'], ['130', 'bis 2 Std.']]], ['m', [['egal', 'jede Laune'], ['leicht', 'leicht'], ['spannend', 'spannend'], ['anspruchsvoll', 'anspruchsvoll']]], ['i', [['egal', 'IMDb egal'], ['6.5', 'IMDb ab 6,5'], ['7', 'IMDb ab 7,0'], ['7.5', 'IMDb ab 7,5']]]];
 function chips() { $('#chips').innerHTML = CH.map(([k, o]) => `<div class="chipgrp">${o.map(([v, l]) => `<button class="chip" data-k="${k}" data-v="${v}" aria-pressed="${st.filters[k] === v}">${l}</button>`).join('')}</div>`).join(''); }
 function show(v) {
   view = v;
@@ -343,7 +343,7 @@ function renderDeck() {
   current = reco.deck(pool);
   document.querySelectorAll('#v-abend .act').forEach(b => b.disabled = !current.length);
   if (!current.length) {
-    const filtered = st.filters.f !== 'egal' || st.filters.z !== 'egal' || st.filters.m !== 'egal';
+    const filtered = ['f', 'z', 'm', 'i'].some(k => st.filters[k] !== 'egal');
     stage.innerHTML = `<div class="empty"><div><b>Nichts mehr im Stapel.</b><br>${filtered ? 'Mit dieser Auswahl findet sich gerade nichts.<br><br><button class="btn" id="loosen">Auswahl zurücksetzen</button>' : 'Alles für heute aussortiert.<br><br><button class="btn" id="reset">„Heute nicht“ zurücksetzen</button>'}</div></div>`;
     return;
   }

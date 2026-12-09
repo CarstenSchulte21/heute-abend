@@ -19,7 +19,7 @@ export const enabled = () => !!(st.demo || (st.keys.anthropic || '').trim());
 // Fingerabdruck des Geschmacks: ändert er sich, lohnt eine neue Auswahl
 function sig() {
   const r = Object.entries(st.ratings).map(([k, v]) => k + v.r).sort().join(',') + Object.entries(st.seen).filter(([, v]) => v.d != null).map(([k, v]) => k + v.d).sort().join(',');
-  return [r.length, hash(r), Object.keys(st.seen).length, st.vetos.join('.'), st.gems, st.services.join('.'), st.model].join('|');
+  return [r.length, hash(r), Object.keys(st.seen).length, st.vetos.join('.'), st.gems, st.services.join('.'), st.model, st.filters.i].join('|');
 }
 function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 
@@ -162,7 +162,7 @@ function candText(c) {
     it.type === 'tv' ? `Serie${it.seasons ? `, ${it.seasons} St.` : ''}` : `Film${it.runtime ? `, ${it.runtime} Min.` : ''}`,
     it.genres.map(g => reco.GL[g]).join('/'),
     it.people && it.people.length ? it.people.slice(0, 2).join(', ') : '',
-    it.va ? `TMDB ${it.va.toFixed(1)}` : '',
+    it.omdb && it.omdb.imdb ? `IMDb ${it.omdb.imdb.toFixed(1)}` : it.va ? `TMDB ${it.va.toFixed(1)}` : '',
     it.avail && it.avail.svc ? SERVICES[it.avail.svc].n : '',
     (it.overview || '').replace(/\s+/g, ' ').slice(0, 180),
   ].join(' | ')).join('\n');
@@ -187,6 +187,8 @@ async function verifyPearl(p) {
   if (reco.isExcluded(it)) return null;
   const a = reco.availFromTmdb(await api.providersOf(type, hit.id));
   if (!a.svc) return null;
+  try { it.omdb = await api.omdb(it.imdbId); } catch { it.omdb = null; }
+  if (!reco.passesImdb(it)) return null;
   it.avail = { ...a, checked: Date.now() };
   it.pearl = true;
   it.critic = p.why; it.cref = p.ref || '';
@@ -195,7 +197,7 @@ async function verifyPearl(p) {
 
 // Hauptfunktion: liefert { day, sig, at, model, geschmack, picks:[{key,why,ref}], pearls:[items], potw:{key,story} }
 export async function run(pool, onStep = () => {}) {
-  const cands = pool.slice(0, 60);
+  const cands = pool.filter(it => reco.passesImdb(it)).slice(0, 60);
   let out;
   if (st.demo) {
     onStep('Claude sichtet als Filmkritiker (Testdaten) …');

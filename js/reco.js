@@ -60,6 +60,9 @@ export function fromDetails(d, type) {
   return it;
 }
 export const meta = it => ({ t: it.t, y: it.y, type: it.type, id: it.id, poster: it.poster, genres: it.genres, kw: it.kw, people: it.people });
+// IMDb-Wertung (über OMDb), sonst TMDB-Nutzerwertung als Ersatz
+export const imdbOf = it => it.omdb && it.omdb.imdb != null ? it.omdb.imdb : (it.va || null);
+export const passesImdb = (it, min = st.filters.i) => min === 'egal' || imdbOf(it) == null || imdbOf(it) >= +min;
 export const isPearl = it => (it.y && it.y <= YEAR - 15) || (it.votes > 0 && it.votes < 800 && it.va >= 7.2);
 
 // ---------- Profil ----------
@@ -249,6 +252,8 @@ export async function buildPool(onStep = () => {}) {
     return f;
   });
   const out = full.filter(x => x && !(x instanceof Error) && !isExcluded(x));
+  onStep('Hole IMDb-Wertungen …');
+  await limit(out, 4, it => api.omdb(it.imdbId).then(o => { it.omdb = o; }).catch(() => { it.omdb = null; }));
   out.sort((a, b) => b.s - a.s);
   return out;
 }
@@ -258,7 +263,8 @@ export function deck(pool) {
   const ok = pool.filter(it => !isExcluded(it)
     && (f.f === 'egal' || it.type === (f.f === 'film' ? 'movie' : 'tv'))
     && (f.m === 'egal' || it.genres.some(g => MOODS[f.m].includes(g)))
-    && (f.z === 'egal' || !it.runtime || it.runtime <= +f.z));
+    && (f.z === 'egal' || !it.runtime || it.runtime <= +f.z)
+    && passesImdb(it));
   // Auswahl des Filmkritikers zuerst, ältere Perlen nach eurem Anteil eingestreut
   const cp = ok.filter(x => x.crank != null && x.crank < 100).sort((a, b) => a.crank - b.crank);
   const cg = ok.filter(x => x.crank >= 100).sort((a, b) => a.crank - b.crank);
