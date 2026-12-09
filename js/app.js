@@ -618,6 +618,10 @@ function renderGeschmack() {
   el.innerHTML = `<header class="top"><div><h1>Unser Geschmack</h1><div class="sub">Aus ${nR} Bewertungen${nS ? ` und ${nS} gesehenen Titeln` : ''} gelernt${st.demo ? ' · Testdaten' : ''}</div></div></header>
   <div class="pad">
     ${st.demo ? `<div class="box" style="border-color:var(--gem);margin-top:10px"><b>Ihr nutzt gerade Testdaten.</b> Dienste, Fristen und Bewertungen sind ausgedacht.<div class="foot"><button class="btn primary" id="godemo">Jetzt richtig einrichten</button></div></div>` : ''}
+    ${st.demo ? '' : `<div class="box" style="margin-top:12px;${st.keys.omdb && st.keys.sa ? '' : 'border-color:var(--gem)'}"><b>Schlüssel</b>
+    <div class="row" style="color:var(--ink);margin-top:4px">TMDB ${keyState('tmdb')} · OMDb ${keyState('omdb')} · Streaming Availability ${keyState('sa')}</div>
+    ${st.keys.omdb && st.keys.sa ? '' : `<p class="sub" style="margin:6px 0 0">${!st.keys.omdb ? 'Ohne OMDb fehlen IMDb und Rotten Tomatoes. ' : ''}${!st.keys.sa ? 'Ohne Streaming Availability fehlen „Bald weg“, Mediathek-Fristen und OmU.' : ''}</p>`}
+    <button class="btn ${st.keys.omdb && st.keys.sa ? '' : 'primary'} wide" id="keys" style="margin-top:10px">${st.keys.omdb && st.keys.sa ? 'Schlüssel ändern' : 'Schlüssel ergänzen'}</button></div>`}
     <h2>Lieblingsgenres</h2>${bars(p.g, g => reco.GL[g] || g, 6)}
     <h2>Lieblingsjahrzehnte</h2>${bars(p.d, d => d + 'er', 5)}
     <h2>Von euch bewertet</h2>
@@ -638,9 +642,6 @@ function renderGeschmack() {
       <li>Ganz unten „Alle herunterladen“ antippen. Die Datei heißt NetflixViewingHistory.csv.</li></ol></details>
     <label class="btn wide" style="margin-top:8px">Datei auswählen<input type="file" id="nfx" accept=".csv,text/csv" hidden></label>
     <div id="nfxs" class="sub" style="margin-top:6px"></div>
-    ${st.demo ? '' : `<h2>Schlüssel</h2>
-    <div class="box"><div class="row" style="color:var(--ink)">TMDB ${keyState('tmdb')} · OMDb ${keyState('omdb')} · Streaming Availability ${keyState('sa')}</div>
-    <button class="btn wide" id="keys" style="margin-top:10px">Schlüssel ändern</button></div>`}
     ${syncSection()}
     <h2>Sicherung</h2>
     <p>Alles liegt nur auf diesem iPhone. Eine Sicherung schützt eure Bewertungen, etwa beim Handywechsel.</p>
