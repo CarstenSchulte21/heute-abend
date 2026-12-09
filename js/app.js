@@ -641,7 +641,7 @@ function renderListe(enter) {
     ${fresh.length ? `<h2>Neu verfügbar</h2><ul class="list">${fresh.map(w => row(w, 'new')).join('')}</ul>` : ''}
     ${soon.length ? `<h2>Bald weg</h2><ul class="list">${soon.map(w => row(w, 'hot', `<b style="color:var(--red)">noch ${daysLeft(w.status.until)} ${daysLeft(w.status.until) === 1 ? 'Tag' : 'Tage'}</b> · ${SERVICES[w.status.svc].mediathek ? 'Mediathek-Frist' : 'verlässt ' + esc(SERVICES[w.status.svc].n)}`)).join('')}</ul>` : ''}
     <h2>Gemerkt <span class="sub">(${ws.length})</span></h2>
-    <div class="filters">${[['alle', 'Alle'], ['abo', 'Läuft bei euch'], ['nicht', 'Läuft nicht']].map(([x, l]) => `<button class="chip" data-lf="${x}" aria-pressed="${v.lf === x}">${l}</button>`).join('')}</div>
+    <div class="filters">${[['alle', 'Alle'], ['abo', 'Jetzt schaubar'], ['nicht', 'Gerade nicht schaubar']].map(([x, l]) => `<button class="chip" data-lf="${x}" aria-pressed="${v.lf === x}">${l}</button>`).join('')}</div>
     <div class="filters">${[['egal', 'Film & Serie'], ['movie', 'Filme'], ['tv', 'Serien']].map(([x, l]) => `<button class="chip" data-lt="${x}" aria-pressed="${v.type === x}">${l}</button>`).join('')}</div>
     <div class="lsel"><label>Sortieren<select id="lsort">${LSORT.map(([x, l]) => `<option value="${x}" ${v.sort === x ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Genre<select id="lgenre"><option value="">Alle Genres</option>${genres.map(g => `<option value="${g}" ${v.genre === g ? 'selected' : ''}>${esc(reco.GL[g] || g)}</option>`).join('')}</select></label></div>
