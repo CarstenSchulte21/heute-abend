@@ -230,6 +230,7 @@ function rate(it, r, again = false, fav = false) {
   const prev = st.ratings[it.key];
   st.ratings[it.key] = { r, again, fav: fav || (prev && prev.fav) || false, at: Date.now(), meta: reco.meta(it) };
   delete st.seen[it.key];
+  if (st.watch[it.key]) { delW(it.key); updatePip(); }
   if (st.pick && st.pick.key === it.key) st.pick = null;
   save(); pool = pool && pool.filter(x => x.key !== it.key);
   enrichMeta(it.key, it);
@@ -243,16 +244,20 @@ async function enrichMeta(k, it) {
   } catch {}
 }
 function addWatch(it) {
-  st.watch[it.key] = { added: Date.now(), meta: reco.meta(it), status: it.avail && it.avail.checked ? slimAvail(it.avail) : null };
+  st.watch[it.key] = { added: Date.now(), meta: reco.meta(it), info: infoOf(it), status: it.avail && it.avail.checked ? slimAvail(it.avail) : null };
   save(); toast('Auf der Merkliste'); updatePip();
   if (!st.watch[it.key].status) checkWatch(it.key).then(() => { if (view === 'liste') renderListe(); });
 }
+// Was die Merkliste zum Sortieren braucht
+const infoOf = it => ({ imdb: reco.imdbOf(it), rt: it.omdb && it.omdb.rt != null ? it.omdb.rt : null, runtime: it.runtime || null, seasons: it.seasons || null, why: it.critic || (st.watch[it.key] && st.watch[it.key].info && st.watch[it.key].info.why) || '' });
 const slimAvail = a => ({ svc: a.svc || null, rent: !!a.rent, until: a.until || null, omu: !!a.omu, checked: a.checked || Date.now() });
 async function checkWatch(k, fresh = false) {
   const w = st.watch[k]; if (!w) return;
   const [type, id] = k.split(':');
   const it = reco.fromDetails(await api.details(type, +id), type);
+  try { it.omdb = await api.omdb(it.imdbId); } catch { it.omdb = null; }
   const a = await reco.resolveAvail(it, fresh);
+  w.info = infoOf(it);
   const had = !!w.status, was = had && w.status.svc;
   w.status = slimAvail(a);
   if (had && !was && a.svc) w.fresh = true;
@@ -274,8 +279,7 @@ function startMain() {
     <div class="actions">
       <button class="act" data-act="no"><b>✕</b>Heute nicht</button>
       <button class="act" data-act="seen"><b>★</b>Gesehen</button>
-      <button class="act" data-act="keep"><b>＋</b>Merken</button>
-      <button class="act primary" data-act="yes"><b>▶</b>Das nehmen</button>
+      <button class="act primary" data-act="keep"><b>＋</b>Merken</button>
     </div>
     <p class="note">Wischen: links „Heute nicht“, rechts „Merken“. Antippen für Details.</p>
     <div id="potwslot"></div>
@@ -440,9 +444,8 @@ async function detailSheet(it, chosen) {
       ${it.omdb && it.omdb.awards ? `<p class="sub" style="margin-top:6px">Auszeichnungen: ${esc(awardsDe(it.omdb.awards))}</p>` : ''}
       <div class="btns">
         <a class="btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(`${it.t} ${it.y || ''} trailer deutsch`)}" target="_blank" rel="noopener">Trailer suchen</a>
-        <button class="btn" data-a="keep">${st.watch[it.key] ? 'Gemerkt ✓' : 'Auf die Merkliste'}</button>
         <button class="btn" data-a="seen">${st.ratings[it.key] ? 'Wertung ändern' : 'Gesehen, bewerten'}</button>
-        <button class="btn ${chosen ? 'teal' : 'primary'}" data-a="${chosen ? 'close' : 'pick'}">${chosen ? 'Fertig' : 'Das nehmen wir'}</button>
+        <button class="btn ${st.watch[it.key] ? '' : 'primary'}" data-a="keep">${st.watch[it.key] ? 'Gemerkt ✓' : 'Auf die Merkliste'}</button>
       </div>
       <p class="sub" style="margin-top:12px">Verfügbarkeit: JustWatch über TMDB${st.keys.sa || st.demo ? ', Fristen: Streaming Availability' : ''}</p>
     </div>`);
@@ -543,7 +546,7 @@ async function potwSheet(it) {
       <ul style="padding-left:20px;margin:0 0 10px">${facts.map(f => `<li style="margin-bottom:6px">${esc(f)}</li>`).join('')}</ul>
       ${deadline(a) ? `<p class="dl">${deadline(a)}</p>` : ''}
       <div class="row">${availRow(it)}</div>
-      <div class="btns"><button class="btn" data-a="keep">${st.watch[it.key] ? 'Gemerkt ✓' : 'Auf die Merkliste'}</button><button class="btn primary" data-a="pick">Das nehmen wir</button></div>
+      <div class="btns"><button class="btn primary" data-a="keep">${st.watch[it.key] ? 'Gemerkt ✓' : 'Auf die Merkliste'}</button></div>
      </div>`);
     sheetCtx = (x, b) => {
       if (x === 'keep' && !st.watch[it.key]) { addWatch(it); b.textContent = 'Gemerkt ✓'; }
@@ -580,7 +583,11 @@ function searchBox(input, out, btn, onPick) {
   input.oninput = () => { clearTimeout(t); t = setTimeout(run, 350); };
   input.onkeydown = e => { if (e.key === 'Enter') { clearTimeout(t); run(); input.blur(); } };
 }
-let lf = 'alle', checking = false;
+let checking = false;
+const LSORT = [['added', 'Zuletzt gemerkt'], ['imdb', 'Beste Bewertung'], ['short', 'Kürzeste zuerst'], ['long', 'Längste zuerst'], ['new', 'Neueste zuerst'], ['old', 'Älteste zuerst']];
+const lv = () => (st.listView ||= { lf: 'alle', sort: 'added', type: 'egal', genre: '' });
+// Gesamtdauer: Filme in Minuten, Serien grob über Folgenlänge (für die Sortierung reicht das)
+const durOf = w => (w.info && w.info.runtime) || null;
 function renderListe(enter) {
   const el = $('#v-liste');
   if (!el.dataset.init) {
@@ -593,27 +600,54 @@ function renderListe(enter) {
     $('#wref').onclick = () => checkAll(true);
     $('#wbody').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.lf) { lf = b.dataset.lf; renderListe(); }
+      if (b.dataset.lf) { lv().lf = b.dataset.lf; save(); renderListe(); }
+      if (b.dataset.lt) { lv().type = b.dataset.lt; save(); renderListe(); }
       if (b.dataset.del) { delW(b.dataset.del); save(); updatePip(); renderListe(); toast('Entfernt'); }
-      if (b.dataset.open) { const w = st.watch[b.dataset.open]; w.fresh = false; save(); updatePip(); const it = asItem(w.meta); it.avail = w.status ? { ...w.status } : null; detailSheet(it, false); }
+      if (b.dataset.open) { const w = st.watch[b.dataset.open]; w.fresh = false; save(); updatePip(); const it = asItem(w.meta); it.avail = w.status ? { ...w.status } : null; if (w.info && w.info.why) it.critic = w.info.why; detailSheet(it, false); }
+    };
+    $('#wbody').onchange = e => {
+      if (e.target.id === 'lsort') { lv().sort = e.target.value; save(); renderListe(); }
+      if (e.target.id === 'lgenre') { lv().genre = e.target.value; save(); renderListe(); }
     };
   }
   const ws = Object.entries(st.watch).map(([k, w]) => ({ k, ...w })).sort((a, b) => b.added - a.added);
   const avail = w => w.status && w.status.svc && st.services.includes(w.status.svc);
   const soon = ws.filter(w => avail(w) && w.status.until && daysLeft(w.status.until) <= 14).sort((a, b) => a.status.until - b.status.until);
   const fresh = ws.filter(w => w.fresh && avail(w) && !soon.includes(w));
-  const rest = ws.filter(w => lf === 'alle' || (lf === 'abo' ? avail(w) : !avail(w)));
-  const row = (w, cls, extra) => `<li class="item ${cls || ''}">${thumb(w.meta)}<div><h3>${esc(w.meta.t)} ${w.meta.y ? `<span class="sub">(${w.meta.y})</span>` : ''}</h3><p>${extra || statusLine(w.status)}</p></div>
+  const v = lv();
+  const genres = [...new Set(ws.flatMap(w => w.meta.genres || []))].sort((a, b) => (reco.GL[a] || a).localeCompare(reco.GL[b] || b));
+  if (v.genre && !genres.includes(v.genre)) v.genre = '';
+  const im = w => (w.info && w.info.imdb) || 0;
+  const cmp = {
+    added: (a, b) => b.added - a.added,
+    imdb: (a, b) => im(b) - im(a),
+    short: (a, b) => (durOf(a) || 999) - (durOf(b) || 999),
+    long: (a, b) => (durOf(b) || 0) - (durOf(a) || 0),
+    new: (a, b) => (b.meta.y || 0) - (a.meta.y || 0),
+    old: (a, b) => (a.meta.y || 9999) - (b.meta.y || 9999),
+  }[v.sort] || ((a, b) => b.added - a.added);
+  const rest = ws.filter(w => (v.lf === 'alle' || (v.lf === 'abo' ? avail(w) : !avail(w)))
+    && (v.type === 'egal' || w.meta.type === v.type)
+    && (!v.genre || (w.meta.genres || []).includes(v.genre))).sort(cmp);
+  const facts = w => {
+    const i = w.info || {}, m = w.meta;
+    return [i.imdb ? `IMDb ${num(i.imdb.toFixed(1))}` : '', m.type === 'tv' ? (i.seasons ? `Serie, ${i.seasons} St.` : 'Serie') : (i.runtime ? `${i.runtime} Min.` : 'Film'),
+      (m.genres || []).slice(0, 2).map(g => reco.GL[g]).join(', ')].filter(Boolean).map(esc).join(' · ');
+  };
+  const row = (w, cls, extra) => `<li class="item ${cls || ''}">${thumb(w.meta)}<div><h3>${esc(w.meta.t)} ${w.meta.y ? `<span class="sub">(${w.meta.y})</span>` : ''}</h3><p>${facts(w)}</p><p>${extra || statusLine(w.status)}</p></div>
     <div style="display:flex;gap:6px"><button class="ibtn" data-open="${esc(w.k)}">Details</button>${cls ? '' : `<button class="ibtn" data-del="${esc(w.k)}" aria-label="${esc(w.meta.t)} entfernen">✕</button>`}</div></li>`;
   $('#wchk').textContent = st.lastWatchCheck ? 'Verfügbarkeit geprüft: ' + ago(st.lastWatchCheck) : '';
   $('#wbody').innerHTML = `
     ${fresh.length ? `<h2>Neu verfügbar</h2><ul class="list">${fresh.map(w => row(w, 'new')).join('')}</ul>` : ''}
     ${soon.length ? `<h2>Bald weg</h2><ul class="list">${soon.map(w => row(w, 'hot', `<b style="color:var(--red)">noch ${daysLeft(w.status.until)} ${daysLeft(w.status.until) === 1 ? 'Tag' : 'Tage'}</b> · ${SERVICES[w.status.svc].mediathek ? 'Mediathek-Frist' : 'verlässt ' + esc(SERVICES[w.status.svc].n)}`)).join('')}</ul>` : ''}
     <h2>Gemerkt <span class="sub">(${ws.length})</span></h2>
-    <div class="filters">${[['alle', 'Alle'], ['abo', 'Läuft bei euch'], ['nicht', 'Läuft nicht']].map(([v, l]) => `<button class="chip" data-lf="${v}" aria-pressed="${lf === v}">${l}</button>`).join('')}</div>
+    <div class="filters">${[['alle', 'Alle'], ['abo', 'Läuft bei euch'], ['nicht', 'Läuft nicht']].map(([x, l]) => `<button class="chip" data-lf="${x}" aria-pressed="${v.lf === x}">${l}</button>`).join('')}</div>
+    <div class="filters">${[['egal', 'Film & Serie'], ['movie', 'Filme'], ['tv', 'Serien']].map(([x, l]) => `<button class="chip" data-lt="${x}" aria-pressed="${v.type === x}">${l}</button>`).join('')}</div>
+    <div class="lsel"><label>Sortieren<select id="lsort">${LSORT.map(([x, l]) => `<option value="${x}" ${v.sort === x ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Genre<select id="lgenre"><option value="">Alle Genres</option>${genres.map(g => `<option value="${g}" ${v.genre === g ? 'selected' : ''}>${esc(reco.GL[g] || g)}</option>`).join('')}</select></label></div>
     <ul class="list">${rest.map(w => row(w)).join('') || `<li class="sub">${ws.length ? 'Hier gerade nichts.' : 'Noch nichts gemerkt. Sucht oben nach einem Titel, an den ihr gerade denkt.'}</li>`}</ul>
     <p class="note" style="margin-bottom:20px">Die Merkliste wird beim Öffnen geprüft, höchstens alle 12 Stunden.</p>`;
-  if (enter && Date.now() - st.lastWatchCheck > 12 * 36e5 && ws.length) checkAll(false);
+  if (enter && ws.length && (Date.now() - st.lastWatchCheck > 12 * 36e5 || ws.some(w => !w.info))) checkAll(false);
 }
 async function checkAll(fresh) {
   if (checking) return; checking = true;
