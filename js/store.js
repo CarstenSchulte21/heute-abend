@@ -13,7 +13,9 @@ export const SERVICES = {
 
 const DEFAULT = {
   v: 1,
-  keys: { tmdb: '', omdb: '', sa: '' },
+  keys: { tmdb: '', omdb: '', sa: '', anthropic: '' },
+  model: 'claude-opus-5-5', // Claude-Modell für den Filmkritiker
+  critic: null,  // letzte Auswahl des Filmkritikers (pro Tag)
   services: Object.keys(SERVICES),
   onboarded: false,
   demo: false,
@@ -33,7 +35,8 @@ const DEFAULT = {
 let state;
 try { state = Object.assign(structuredClone(DEFAULT), JSON.parse(localStorage.getItem(KEY) || '{}')); }
 catch { state = structuredClone(DEFAULT); }
-state.keys = Object.assign({ tmdb: '', omdb: '', sa: '' }, state.keys);
+state.keys = Object.assign({ tmdb: '', omdb: '', sa: '', anthropic: '' }, state.keys);
+if (!state.model) state.model = 'claude-opus-5-5';
 state.filters = Object.assign({ f: 'egal', z: 'egal', m: 'egal' }, state.filters);
 
 export const st = state;

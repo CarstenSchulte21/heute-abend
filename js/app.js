@@ -2,6 +2,7 @@ import { st, save, SERVICES, key, resetAll, exportData, importData } from './sto
 import * as api from './api.js';
 import * as reco from './reco.js';
 import * as sync from './sync.js';
+import * as critic from './critic.js';
 const delR = k => { delete st.ratings[k]; (st.del ||= {})['r|' + k] = Date.now(); };
 const delW = k => { delete st.watch[k]; (st.del ||= {})['w|' + k] = Date.now(); };
 
@@ -45,6 +46,10 @@ function poster(it, opt = {}) {
     <div class="ptitle">${esc(it.t)}</div>
     <div class="pmeta">${[it.y, it.genres.slice(0, 2).map(g => reco.GL[g]).join(', '), it.type === 'movie' ? (it.runtime ? it.runtime + ' Min.' : '') : (it.seasons ? `${it.seasons} ${it.seasons === 1 ? 'Staffel' : 'Staffeln'}` : '') + (it.runtime ? ` · Folgen à ${it.runtime} Min.` : '')].filter(Boolean).map(esc).join(' · ')}</div>
   </div>`;
+}
+function whyH(it, full) {
+  if (it.critic) return `<p class="bc">◇ Claudes Urteil${it.cref ? ` · weil ihr <b>${esc(it.cref)}</b> mochtet` : ''}</p><p class="why cr">${esc(it.critic)}</p>`;
+  return `${becauseH(it)}<p class="why"${full ? ' style="margin:0"' : ''}>${esc(reco.whyText(it, it.because))}</p>`;
 }
 function becauseH(it) {
   const b = it.because;
@@ -100,6 +105,7 @@ function renderSetup() {
       if (!ok) return toast('Ohne TMDB-Schlüssel geht es leider nicht.');
       if (st.keys.omdb) await checkKey('omdb');
       if (st.keys.sa) await checkKey('sa');
+      if (st.keys.anthropic) await checkKey('anthropic');
       setup.step = 'dienste'; renderSetup();
     };
   }
@@ -152,7 +158,12 @@ function keysForm() {
        <li>In der Mail zuerst den Aktivierungslink antippen.</li><li>Den Schlüssel aus der Mail oben einfügen.</li>`)
     + block('sa', 'Streaming Availability', 'empfohlen: „Bald weg“, Mediathek-Fristen, OmU',
       `<li>Der <a href="https://docs.movieofthenight.com/guide/authentication" target="_blank" rel="noopener">Anleitung von Movie of the Night</a> folgen und den kostenlosen Plan abonnieren.</li>
-       <li>Den angezeigten Schlüssel („X-RapidAPI-Key“) kopieren und oben einfügen.</li>`);
+       <li>Den angezeigten Schlüssel („X-RapidAPI-Key“) kopieren und oben einfügen.</li>`)
+    + block('anthropic', 'Claude (Anthropic)', 'optional: Claude wählt als Filmkritiker aus und begründet',
+      `<li>Auf <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> ein Konto anlegen (nicht dasselbe wie das Claude-Abo).</li>
+       <li>Unter „Billing“ ein kleines Guthaben aufladen, z. B. 10 €, und unter „Limits“ ein Monatslimit setzen, z. B. 10 €.</li>
+       <li>Unter „API Keys“ → „Create Key“ einen Schlüssel anlegen, kopieren und oben einfügen.</li>
+       <li>Kosten: etwa 12 Cent pro Abend mit Opus, 6 Cent mit Sonnet. Das Modell lässt sich unter „Geschmack“ wählen.</li>`);
 }
 async function checkKey(id) {
   const inp = $('#k-' + id), out = $('#ks-' + id);
@@ -160,12 +171,12 @@ async function checkKey(id) {
   st.keys[id] = v; save();
   if (!v) { if (out) out.innerHTML = ''; return false; }
   if (out) out.innerHTML = 'Prüfe …';
-  try { await api.testKey(id, v); if (out) out.innerHTML = '<span class="ok">✓ Funktioniert</span>'; return true; }
+  try { if (id === 'anthropic') await critic.testKey(v); else await api.testKey(id, v); if (out) out.innerHTML = '<span class="ok">✓ Funktioniert</span>'; return true; }
   catch (e) { if (out) out.innerHTML = `<span class="err">${esc(e.message)}</span>`; return false; }
 }
 function bindKeys() {
   document.querySelectorAll('[data-test]').forEach(b => b.onclick = () => checkKey(b.dataset.test));
-  for (const id of ['tmdb', 'omdb', 'sa']) { const i = $('#k-' + id); if (i) i.onchange = () => { st.keys[id] = i.value.trim(); save(); }; }
+  for (const id of ['tmdb', 'omdb', 'sa', 'anthropic']) { const i = $('#k-' + id); if (i) i.onchange = () => { st.keys[id] = i.value.trim(); save(); }; }
 }
 const svcChecks = () => Object.entries(SERVICES).map(([k, s]) => `<label><input type="checkbox" data-svc="${k}" ${st.services.includes(k) ? 'checked' : ''}><span class="svci" style="background:${s.c}">${esc(s.l)}</span>${esc(s.n)}</label>`).join('');
 function bindSvc(after) {
@@ -270,7 +281,7 @@ function startMain() {
   </section>
   <section class="view" id="v-liste"></section>
   <section class="view" id="v-geschmack"></section>`;
-  $('#refresh').onclick = () => { api.dropCache(k => k.includes('/discover/') || k.includes('/watch/providers?') || k.startsWith('s:')); pool = null; loadPool(); };
+  $('#refresh').onclick = () => { api.dropCache(k => k.includes('/discover/') || k.includes('/watch/providers?') || k.startsWith('s:')); pool = null; loadPool(true); };
   $('#chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; st.filters[b.dataset.k] = b.dataset.v; save(); chips(); renderDeck(); };
   document.querySelector('#v-abend .actions').onclick = e => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act); };
   $('#stage').onclick = e => { if (e.target.closest('#retry')) loadPool(); if (e.target.closest('#reset')) { st.skips = {}; save(); renderDeck(); } if (e.target.closest('#loosen')) { st.filters = { f: 'egal', z: 'egal', m: 'egal' }; save(); chips(); renderDeck(); } };
@@ -295,19 +306,31 @@ function show(v) {
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.v); };
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (st.onboarded) show(['liste', 'geschmack'].includes(h) ? h : 'abend'); });
 
-async function loadPool() {
+let criticErr = null;
+async function loadPool(force = false) {
   if (building) return;
-  building = true; poolErr = null;
+  building = true; poolErr = null; criticErr = null;
   const stage = $('#stage');
   const setStep = t => { buildStep = t; const s = $('#lstep'); if (s) s.textContent = t; };
   stage.innerHTML = `<div class="loading"><div><div class="spin"></div><b>Suche Vorschläge</b><br><span id="lstep">Einen Moment …</span></div></div>`;
   try {
     pool = await reco.buildPool(setStep);
     st.poolAt = Date.now(); save();
+    if (critic.enabled() && pool.length) {
+      let c = force ? null : critic.cached();
+      if (!c) { try { c = await critic.run(pool, setStep); } catch (e) { criticErr = e; c = st.critic && st.critic.sig ? st.critic : null; } }
+      critic.apply(pool, c);
+    }
   } catch (e) { poolErr = e; pool = null; }
   building = false;
-  $('#checked').textContent = st.poolAt ? 'Verfügbarkeit geprüft: ' + ago(st.poolAt) : '';
+  headLine();
   potw(); renderDeck();
+}
+function headLine() {
+  const el = $('#checked'); if (!el) return;
+  const c = pool && pool.some(x => x.critic) && st.critic;
+  el.innerHTML = [c ? 'Ausgewählt von Claude' : '', st.poolAt ? 'Verfügbarkeit geprüft: ' + ago(st.poolAt) : ''].filter(Boolean).join(' · ')
+    + (criticErr ? `<br><span class="err">${esc(criticErr.message)}${c ? ' Ihr seht die Auswahl von vorher.' : ' Ihr seht die einfache Auswahl.'}</span>` : '');
 }
 function renderDeck() {
   const stage = $('#stage'); if (!stage) return;
@@ -335,7 +358,7 @@ function cardH(it, back) {
     ${poster(it)}
     <div class="info">
       <div class="row" style="margin-bottom:6px">${ratB(it)}</div>
-      ${becauseH(it)}<p class="why">${esc(reco.whyText(it, it.because))}</p>
+      ${whyH(it)}
       ${deadline(it.avail) ? `<p class="dl">${deadline(it.avail)}</p>` : ''}
       <div class="row">${availRow(it)}</div>
     </div></article>`;
@@ -409,7 +432,7 @@ async function detailSheet(it, chosen) {
       ${it.tagline ? `<p><i>„${esc(it.tagline)}“</i></p>` : ''}
       <p>${esc(it.overview || 'Keine Inhaltsangabe vorhanden.')}</p>
       <p class="sub">${[people, it.cast && it.cast.length ? 'Mit ' + it.cast.slice(0, 3).join(', ') : ''].filter(Boolean).map(esc).join(' · ')}</p>
-      ${it.because || it.s != null ? `<div class="box">${becauseH(it)}<p class="why" style="margin:0">${esc(reco.whyText(it, it.because))}</p></div>` : ''}
+      ${it.critic || it.because || it.s != null ? `<div class="box">${whyH(it, true)}</div>` : ''}
       ${deadline(a) ? `<p class="dl">${deadline(a)}</p>` : ''}
       <div class="row">${availRow(it) || '<span>Verfügbarkeit wird geprüft …</span>'}</div>
       ${a.omu ? '<p class="sub" style="margin-top:6px">Laut Anbieter nur im Original mit Untertiteln.</p>' : ''}
@@ -486,6 +509,8 @@ function weekId(d = new Date()) {
 function potw() {
   const slot = $('#potwslot'); if (!slot) return;
   const wk = weekId();
+  const cp = st.critic && st.critic.potw && pool && pool.find(x => x.key === st.critic.potw.key);
+  if (cp && (st.potw.week !== wk || !st.potw.story)) { st.potw = { week: wk, key: cp.key, meta: reco.meta(cp), story: st.critic.potw.story }; save(); }
   let it = pool && pool.find(x => x.key === st.potw.key);
   if (st.potw.week !== wk || !st.potw.key) {
     const pearls = (pool || []).filter(x => x.pearl && x.y && x.y <= new Date().getFullYear() - 15 && !st.ratings[x.key]);
@@ -498,6 +523,7 @@ function potw() {
   $('#potw').onclick = () => potwSheet(it || asItem(m));
 }
 async function potwSheet(it) {
+  const story = st.potw && st.potw.key === it.key ? st.potw.story : '';
   const draw = () => {
     const o = it.omdb || {}, a = it.avail || {};
     const facts = [];
@@ -511,6 +537,7 @@ async function potwSheet(it) {
       <p class="sub" style="margin:0">◆ Perle der Woche</p>
       <h2 style="margin:2px 0 10px">Warum ${it.type === 'movie' ? 'dieser Film' : 'diese Serie'} heute noch packt</h2>
       ${it.tagline ? `<p><i>„${esc(it.tagline)}“</i></p>` : ''}
+      ${story ? `<div class="box"><p class="bc">◇ Claude über diese Perle</p><p style="margin:0">${esc(story)}</p></div>` : ''}
       <p>${esc(it.overview || '')}</p>
       <ul style="padding-left:20px;margin:0 0 10px">${facts.map(f => `<li style="margin-bottom:6px">${esc(f)}</li>`).join('')}</ul>
       ${deadline(a) ? `<p class="dl">${deadline(a)}</p>` : ''}
@@ -619,9 +646,10 @@ function renderGeschmack() {
   <div class="pad">
     ${st.demo ? `<div class="box" style="border-color:var(--gem);margin-top:10px"><b>Ihr nutzt gerade Testdaten.</b> Dienste, Fristen und Bewertungen sind ausgedacht.<div class="foot"><button class="btn primary" id="godemo">Jetzt richtig einrichten</button></div></div>` : ''}
     ${st.demo ? '' : `<div class="box" style="margin-top:12px;${st.keys.omdb && st.keys.sa ? '' : 'border-color:var(--gem)'}"><b>Schlüssel</b>
-    <div class="row" style="color:var(--ink);margin-top:4px">TMDB ${keyState('tmdb')} · OMDb ${keyState('omdb')} · Streaming Availability ${keyState('sa')}</div>
+    <div class="row" style="color:var(--ink);margin-top:4px">TMDB ${keyState('tmdb')} · OMDb ${keyState('omdb')} · Streaming Availability ${keyState('sa')} · Claude ${keyState('anthropic')}</div>
     ${st.keys.omdb && st.keys.sa ? '' : `<p class="sub" style="margin:6px 0 0">${!st.keys.omdb ? 'Ohne OMDb fehlen IMDb und Rotten Tomatoes. ' : ''}${!st.keys.sa ? 'Ohne Streaming Availability fehlen „Bald weg“, Mediathek-Fristen und OmU.' : ''}</p>`}
     <button class="btn ${st.keys.omdb && st.keys.sa ? '' : 'primary'} wide" id="keys" style="margin-top:10px">${st.keys.omdb && st.keys.sa ? 'Schlüssel ändern' : 'Schlüssel ergänzen'}</button></div>`}
+    ${criticSection()}
     <h2>Lieblingsgenres</h2>${bars(p.g, g => reco.GL[g] || g, 6)}
     <h2>Lieblingsjahrzehnte</h2>${bars(p.d, d => d + 'er', 5)}
     <h2>Von euch bewertet</h2>
@@ -663,8 +691,10 @@ function renderGeschmack() {
   if ($('#keys')) $('#keys').onclick = () => {
     openSheet(`<div class="pad" style="padding-top:22px"><button class="close plain" aria-label="Schließen">×</button><h2 style="margin-top:0">Schlüssel</h2>${keysForm()}<button class="btn primary wide" data-a="done">Fertig</button></div>`);
     bindKeys();
-    sheetCtx = a => { if (a === 'done') { for (const id of ['tmdb', 'omdb', 'sa']) st.keys[id] = $('#k-' + id).value.trim(); save(); api.prune(); pool = null; closeSheet(); renderGeschmack(); } };
+    sheetCtx = a => { if (a === 'done') { for (const id of ['tmdb', 'omdb', 'sa', 'anthropic']) st.keys[id] = $('#k-' + id).value.trim(); save(); api.prune(); pool = null; closeSheet(); renderGeschmack(); } };
   };
+  document.querySelectorAll('[data-model]').forEach(b => b.onclick = () => { st.model = b.dataset.model; save(); renderGeschmack(); toast(critic.MODELS[st.model].n + ' gewählt'); });
+  if ($('#ckeys')) $('#ckeys').onclick = () => $('#keys').click();
   bindSync();
   $('#nfx').onchange = e => { const f = e.target.files[0]; if (f) importNetflix(f); };
   $('#bcopy').onclick = async () => { try { await navigator.clipboard.writeText(exportData()); toast('Sicherung kopiert. Zum Beispiel in einer Notiz ablegen.'); } catch { toast('Kopieren ging nicht. Bitte „Als Datei“ nutzen.'); } };
@@ -675,6 +705,24 @@ function renderGeschmack() {
   };
   $('#bload').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { importData(await f.text()); pool = null; toast('Sicherung geladen'); renderGeschmack(); updatePip(); } catch (err) { toast(err.message || 'Datei nicht lesbar'); } };
   $('#wipe').onclick = () => { if (!wipeArmed) { wipeArmed = true; renderGeschmack(); setTimeout(() => { wipeArmed = false; }, 5000); return; } resetAll(); location.hash = ''; location.reload(); };
+}
+
+function criticSection() {
+  const c = st.critic, on = critic.enabled();
+  const PR = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10] };
+  let cost = '';
+  if (c && c.usage && PR[c.model]) {
+    const u = c.usage, [i, o] = PR[c.model];
+    const usd = ((u.input_tokens || 0) * i + (u.output_tokens || 0) * o) / 1e6;
+    cost = ` Das hat etwa ${Math.max(1, Math.round(usd * 100))} Cent gekostet.`;
+  }
+  return `<h2>Filmkritiker</h2>
+    ${on ? `<p>Claude liest eure Bewertungen wie ein Kritiker, wählt jeden Abend aus dem, was bei euch läuft, die passendsten Titel und begründet jeden. Dazu schlägt Claude ältere Perlen vor, die die App bei euren Diensten prüft.</p>
+      ${c && c.geschmack ? `<div class="box"><p class="bc">◇ So sieht Claude euren Geschmack</p><p style="margin:0">${esc(c.geschmack)}</p></div>` : ''}
+      ${c ? `<p class="sub" style="margin-top:8px">Zuletzt ausgewählt ${esc(ago(c.at))}.${cost} Neu gewählt wird einmal am Tag, nach neuen Bewertungen oder mit „Neu prüfen“.</p>` : ''}
+      ${st.demo ? '' : `<div class="filters" style="margin-top:8px">${Object.entries(critic.MODELS).map(([k, m]) => `<button class="chip" data-model="${k}" aria-pressed="${st.model === k}">${esc(m.n)}</button>`).join('')}</div>
+      <p class="sub" style="margin-top:4px">${esc(critic.MODELS[st.model].d)}</p>`}`
+    : `<p>Mit einem eigenen Anthropic-Schlüssel übernimmt Claude die Auswahl als Filmkritiker und begründet jeden Vorschlag. Kosten etwa 2 bis 4 € im Monat.</p><button class="btn primary wide" id="ckeys">Claude-Schlüssel eintragen</button>`}`;
 }
 
 // Netflix-Titelverlauf (CSV) übernehmen
@@ -782,6 +830,7 @@ sync.onRemoteChange(() => {
   if (!st.onboarded) return;
   if (!$('#v-abend')) return startMain();
   updatePip(); banner();
+  if (pool && st.critic && critic.cached()) critic.apply(pool, st.critic);
   if (view === 'abend') renderDeck();
   if (view === 'liste') renderListe();
   if (view === 'geschmack') renderGeschmack();

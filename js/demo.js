@@ -85,6 +85,10 @@ export async function tmdb(path, params) {
     d['watch/providers'] = prov(o);
     return d;
   }
+  if ((m = path.match(/^\/search\/(movie|tv)$/))) {
+    const q = (params.query || '').toLowerCase();
+    return { results: Object.values(byId).filter(o => o.type === m[1] && o.t.toLowerCase() === q).map(list) };
+  }
   if (path === '/search/multi') {
     const q = (params.query || '').toLowerCase();
     return { results: Object.values(byId).filter(o => o.t.toLowerCase().includes(q)).map(list) };
@@ -102,4 +106,25 @@ export async function availability(imdbId) {
   const o = byId[imdbId.slice(2)];
   if (!o || !o.svc || o.svc === 'x') return [];
   return [{ svc: o.svc, type: ['ard', 'zdf', 'arte'].includes(o.svc) ? 'free' : 'subscription', until: o.left ? now + o.left * D : null, de: !o.omu }];
+}
+
+// Testdaten: so ungefähr antwortet der Filmkritiker
+export async function critic(cands, ratings) {
+  await new Promise(r => setTimeout(r, 900));
+  const fav = Object.values(ratings).filter(r => r.r === 3 && r.meta).map(r => r.meta.t);
+  const ref = i => fav.length ? fav[i % fav.length] : '';
+  const picks = cands.slice(0, 10).map((it, i) => ({
+    key: it.key, ref: ref(i),
+    why: `Testtext des Filmkritikers: ${it.t} hat ${ref(i) ? `denselben genauen Blick auf Figuren wie ${ref(i)}` : 'eine eigene Handschrift'}, erzählt aber ${it.y < 1990 ? 'ruhiger und mit mehr Vertrauen in lange Szenen' : 'schneller und mit trockenem Witz'}. ${i % 3 === 0 ? 'Kleiner Haken: Der Einstieg braucht etwas Geduld.' : 'Gut für einen Abend, an dem ihr beide wach genug seid, um mitzudenken.'}`,
+  })).reverse();
+  const old = cands.find(it => it.y && it.y < 1990);
+  return {
+    geschmack: 'Ihr mögt Geschichten mit klugen Figuren, trockenem Humor und einem Twist, der nicht billig ist. Laute Effekte allein reichen euch nicht.',
+    picks,
+    pearls: [
+      { title: 'Tampopo', original_title: 'Tampopo', year: 1985, type: 'movie', why: 'Testtext: läuft bei euch nicht und wird darum aussortiert.', ref: '' },
+      { title: 'Die Spur des Falken', original_title: 'The Maltese Falcon', year: 1941, type: 'movie', why: 'Testtext: nur zum Leihen, wird aussortiert.', ref: '' },
+    ],
+    potw: old ? { key: old.key, story: `Testtext: ${old.t} ist ${2026 - old.y} Jahre alt und wirkt kein bisschen verstaubt. Die Dialoge sind schneller als in den meisten heutigen Filmen, und die Auflösung sitzt. Damals unterschätzt, heute ein Lehrstück für Spannung ohne Effekte. Für euch, weil ihr kluge Wendungen liebt.` } : { key: '', story: '' },
+  };
 }

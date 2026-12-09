@@ -175,7 +175,7 @@ async function limit(items, n, fn) {
   }));
   return out;
 }
-const isExcluded = it => {
+export const isExcluded = it => {
   if (st.ratings[it.key] || st.seen[it.key]) return true;
   const sk = st.skips[it.key]; if (sk && Date.now() - sk < 14 * 864e5) return true;
   if (it.genres.some(g => st.vetos.includes(g))) return true;
@@ -259,9 +259,21 @@ export function deck(pool) {
     && (f.f === 'egal' || it.type === (f.f === 'film' ? 'movie' : 'tv'))
     && (f.m === 'egal' || it.genres.some(g => MOODS[f.m].includes(g)))
     && (f.z === 'egal' || !it.runtime || it.runtime <= +f.z));
-  const g = ok.filter(x => x.pearl), n = ok.filter(x => !x.pearl), out = [];
+  // Auswahl des Filmkritikers zuerst, ältere Perlen nach eurem Anteil eingestreut
+  const cp = ok.filter(x => x.crank != null && x.crank < 100).sort((a, b) => a.crank - b.crank);
+  const cg = ok.filter(x => x.crank >= 100).sort((a, b) => a.crank - b.crank);
+  const head = [];
+  if (cp.length || cg.length) {
+    let pi = 0, qi = 0;
+    for (let i = 0; pi < cp.length || qi < cg.length; i++) {
+      const want = st.gems > 0 && (i % 5) >= 5 - st.gems;
+      if ((want && qi < cg.length) || pi >= cp.length) head.push(cg[qi++]); else head.push(cp[pi++]);
+    }
+  }
+  const restOk = ok.filter(x => x.crank == null);
+  const g = restOk.filter(x => x.pearl), n = restOk.filter(x => !x.pearl), out = head;
   let gi = 0, ni = 0;
-  for (let i = 0; i < ok.length; i++) {
+  for (let i = 0; i < restOk.length; i++) {
     const want = st.gems > 0 && (i % 5) < st.gems;
     if (want && gi < g.length) out.push(g[gi++]); else if (ni < n.length) out.push(n[ni++]); else out.push(g[gi++]);
   }
