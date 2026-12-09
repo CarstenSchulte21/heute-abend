@@ -100,7 +100,7 @@ function merge(l, r) {
   return {
     v: 1, ratings, seen, watch, skips, del,
     services: cfg.services, vetos: cfg.vetos, gems: cfg.gems, potw: cfg.potw, pick: cfg.pick, model: cfg.model || st.model, cfgAt: cfg.cfgAt || 0,
-    critic: ((r.critic && r.critic.at) || 0) > ((l.critic && l.critic.at) || 0) ? r.critic : (l.critic || null),
+    critic: r.critic && r.critic.model !== 'demo' && (r.critic.at || 0) > ((l.critic && l.critic.at) || 0) ? r.critic : (l.critic || null),
     lastWatchCheck: Math.max(l.lastWatchCheck || 0, r.lastWatchCheck || 0),
     onboarded: !!(l.onboarded || r.onboarded), keys,
   };

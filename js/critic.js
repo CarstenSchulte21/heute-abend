@@ -26,7 +26,7 @@ function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s
 // Ist die gespeicherte Auswahl für heute noch gültig?
 export function cached() {
   const c = st.critic;
-  return c && c.day === today() && c.sig === sig() ? c : null;
+  return c && c.day === today() && c.sig === sig() && (st.demo || c.model !== 'demo') ? c : null;
 }
 
 class CriticError extends Error { constructor(m, code) { super(m); this.code = code; } }
@@ -232,7 +232,7 @@ export async function run(pool, onStep = () => {}) {
 
 // Claudes Auswahl auf den Kandidaten-Pool legen: Reihenfolge und Begründungen
 export function apply(pool, c) {
-  if (!c) return pool;
+  if (!c || (!st.demo && c.model === 'demo')) return pool;
   const by = new Map(pool.map(it => [it.key, it]));
   for (const p of c.pearls || []) if (!by.has(p.key) && !reco.isExcluded(p)) { const it = { ...p }; by.set(it.key, it); pool.push(it); }
   (c.picks || []).forEach((p, i) => { const it = by.get(p.key); if (it) { it.critic = p.why; it.cref = p.ref || ''; it.crank = i; } });

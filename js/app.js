@@ -318,7 +318,7 @@ async function loadPool(force = false) {
     st.poolAt = Date.now(); save();
     if (critic.enabled() && pool.length) {
       let c = force ? null : critic.cached();
-      if (!c) { try { c = await critic.run(pool, setStep); } catch (e) { criticErr = e; c = st.critic && st.critic.sig ? st.critic : null; } }
+      if (!c) { try { c = await critic.run(pool, setStep); } catch (e) { criticErr = e; c = st.critic && st.critic.sig && st.critic.model !== 'demo' ? st.critic : null; } }
       critic.apply(pool, c);
     }
   } catch (e) { poolErr = e; pool = null; }
@@ -329,7 +329,7 @@ async function loadPool(force = false) {
 function headLine() {
   const el = $('#checked'); if (!el) return;
   const c = pool && pool.some(x => x.critic) && st.critic;
-  el.innerHTML = [c ? 'Ausgewählt von Claude' : '', st.poolAt ? 'Verfügbarkeit geprüft: ' + ago(st.poolAt) : ''].filter(Boolean).join(' · ')
+  el.innerHTML = [st.demo ? '<b style="color:var(--red)">Testdaten</b>' : '', c ? 'Ausgewählt von Claude' : '', st.poolAt ? 'Verfügbarkeit geprüft: ' + ago(st.poolAt) : ''].filter(Boolean).join(' · ')
     + (criticErr ? `<br><span class="err">${esc(criticErr.message)}${c ? ' Ihr seht die Auswahl von vorher.' : ' Ihr seht die einfache Auswahl.'}</span>` : '');
 }
 function renderDeck() {
@@ -644,7 +644,7 @@ function renderGeschmack() {
   const keyState = id => st.keys[id] ? '<span class="ok">hinterlegt</span>' : '<span class="sub">fehlt</span>';
   el.innerHTML = `<header class="top"><div><h1>Unser Geschmack</h1><div class="sub">Aus ${nR} Bewertungen${nS ? ` und ${nS} gesehenen Titeln` : ''} gelernt${st.demo ? ' · Testdaten' : ''}</div></div></header>
   <div class="pad">
-    ${st.demo ? `<div class="box" style="border-color:var(--gem);margin-top:10px"><b>Ihr nutzt gerade Testdaten.</b> Dienste, Fristen und Bewertungen sind ausgedacht.<div class="foot"><button class="btn primary" id="godemo">Jetzt richtig einrichten</button></div></div>` : ''}
+    ${st.demo ? `<div class="box" style="border-color:var(--gem);margin-top:10px"><b>Ihr nutzt gerade Testdaten.</b> Titel, Dienste, Fristen, Bewertungen und Claudes Texte sind ausgedacht. Beim Umstellen werden die Testdaten gelöscht, eingegebene Schlüssel bleiben erhalten.<div class="foot"><button class="btn primary" id="godemo">Auf echte Daten umstellen</button></div></div>` : ''}
     ${st.demo ? '' : `<div class="box" style="margin-top:12px;${st.keys.omdb && st.keys.sa ? '' : 'border-color:var(--gem)'}"><b>Schlüssel</b>
     <div class="row" style="color:var(--ink);margin-top:4px">TMDB ${keyState('tmdb')} · OMDb ${keyState('omdb')} · Streaming Availability ${keyState('sa')} · Claude ${keyState('anthropic')}</div>
     ${st.keys.omdb && st.keys.sa ? '' : `<p class="sub" style="margin:6px 0 0">${!st.keys.omdb ? 'Ohne OMDb fehlen IMDb und Rotten Tomatoes. ' : ''}${!st.keys.sa ? 'Ohne Streaming Availability fehlen „Bald weg“, Mediathek-Fristen und OmU.' : ''}</p>`}
@@ -687,7 +687,13 @@ function renderGeschmack() {
   $('#rated').onclick = e => { const b = e.target.closest('[data-rate]'); if (b) rateSheet(asItem(st.ratings[b.dataset.rate].meta)); };
   if ($('#morer')) $('#morer').onclick = () => { showAllRated = true; renderGeschmack(); };
   searchBox($('#gq'), $('#gres'), it => `<button class="ibtn">${st.ratings[it.key] ? rl(st.ratings[it.key].r)[1] : 'Bewerten'}</button>`, it => rateSheet(it));
-  if ($('#godemo')) $('#godemo').onclick = () => { resetAll(); location.hash = ''; location.reload(); };
+  if ($('#godemo')) $('#godemo').onclick = () => {
+    // Testdaten verwerfen, eingegebene Schlüssel und Verbindung behalten
+    const keep = { keys: st.keys, sync: st.sync, model: st.model };
+    resetAll();
+    if (keep.keys.tmdb || keep.sync) localStorage.setItem('tvab:v1', JSON.stringify({ ...keep, demo: false }));
+    location.hash = ''; location.reload();
+  };
   if ($('#keys')) $('#keys').onclick = () => {
     openSheet(`<div class="pad" style="padding-top:22px"><button class="close plain" aria-label="Schließen">×</button><h2 style="margin-top:0">Schlüssel</h2>${keysForm()}<button class="btn primary wide" data-a="done">Fertig</button></div>`);
     bindKeys();
@@ -839,6 +845,7 @@ sync.onRemoteChange(() => {
 // ---------- Start ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 api.prune();
+if (!st.onboarded && !st.demo && st.keys.tmdb) setup.step = 'keys';
 if (st.onboarded) startMain(); else renderSetup();
 if (st.sync && !st.demo) { sync.syncNow(); setInterval(() => { if (document.visibilityState === 'visible') sync.syncNow(); }, 60000); }
 addEventListener('visibilitychange', () => {
