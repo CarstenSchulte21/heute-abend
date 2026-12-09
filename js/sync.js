@@ -2,15 +2,37 @@
 // Eine Zeile pro Paar (id = geheimer Paar-Code), darin der ganze Datenstand als JSON.
 import { st, save, onSave } from './store.js';
 
-export const SQL = `create table if not exists paare (
+export const SQL = `create table if not exists public.paare (
   id text primary key,
   data jsonb not null,
   updated_at timestamptz not null default now()
 );
-alter table paare enable row level security;
-create policy "paar lesen" on paare for select using (true);
-create policy "paar anlegen" on paare for insert with check (true);
-create policy "paar aendern" on paare for update using (true);`;
+alter table public.paare enable row level security;
+drop policy if exists "paar lesen" on public.paare;
+drop policy if exists "paar anlegen" on public.paare;
+drop policy if exists "paar aendern" on public.paare;
+create policy "paar lesen" on public.paare for select using (true);
+create policy "paar anlegen" on public.paare for insert with check (true);
+create policy "paar aendern" on public.paare for update using (true);
+grant select, insert, update on public.paare to anon;
+notify pgrst, 'reload schema';`;
+
+// Akzeptiert auch https://xyz.supabase.co/rest/v1/ oder die Dashboard-Adresse
+export function normUrl(u) {
+  let s = (u || '').trim();
+  const dash = s.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i);
+  if (dash) return `https://${dash[1].toLowerCase()}.supabase.co`;
+  if (/^[a-z0-9]{15,}$/i.test(s)) return `https://${s.toLowerCase()}.supabase.co`;
+  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+  try { const x = new URL(s); return `${x.protocol}//${x.host}`; } catch { return s.replace(/\/+$/, ''); }
+}
+async function explain(r) {
+  let t = ''; try { t = await r.text(); } catch {}
+  if (r.status === 401 || r.status === 403) return /permission denied/i.test(t) ? 'Keine Berechtigung auf „paare“. Bitte den SQL-Befehl (neu) ausführen.' : 'Supabase hat den Schlüssel abgelehnt. Bitte den „publishable“ bzw. „anon public“ Schlüssel nehmen.';
+  if (/PGRST205|PGRST202|paare|schema cache/i.test(t)) return 'Tabelle „paare“ nicht gefunden. Bitte den SQL-Befehl in Supabase ausführen und eine Minute warten.';
+  if (r.status === 404) return 'Unter dieser Adresse antwortet kein Supabase. Bitte die „Project URL“ nehmen, z. B. https://abc.supabase.co.';
+  return `Supabase-Fehler ${r.status}`;
+}
 
 const listeners = [];
 export const onRemoteChange = fn => listeners.push(fn);
@@ -23,13 +45,11 @@ function headers(extra = {}) {
   if (k.startsWith('eyJ')) h.Authorization = 'Bearer ' + k;
   return h;
 }
-const base = () => st.sync.url.replace(/\/+$/, '') + '/rest/v1/paare';
+const base = () => normUrl(st.sync.url) + '/rest/v1/paare';
 
 async function pull() {
   const r = await fetch(`${base()}?id=eq.${encodeURIComponent(st.sync.code)}&select=data`, { headers: headers() });
-  if (r.status === 404) throw new Error('Tabelle „paare“ fehlt. Bitte den SQL-Befehl in Supabase ausführen.');
-  if (r.status === 401 || r.status === 403) throw new Error('Supabase hat den Schlüssel abgelehnt.');
-  if (!r.ok) throw new Error(`Supabase-Fehler ${r.status}`);
+  if (!r.ok) throw new Error(await explain(r));
   const rows = await r.json();
   return rows[0] ? rows[0].data : null;
 }
@@ -38,7 +58,7 @@ async function push(data) {
     method: 'POST', headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
     body: JSON.stringify({ id: st.sync.code, data, updated_at: new Date().toISOString() }),
   });
-  if (!r.ok) throw new Error(`Supabase-Fehler ${r.status} beim Speichern`);
+  if (!r.ok) throw new Error(await explain(r));
 }
 
 // Was zwischen den Handys geteilt wird
@@ -139,16 +159,14 @@ export function parseConnect(s) {
   if (!t.startsWith('HA1.')) throw new Error('Das ist kein Verbindungs-Code dieser App.');
   const o = JSON.parse(decodeURIComponent(escape(atob(t.slice(4)))));
   if (!o.u || !o.k || !o.c) throw new Error('Der Verbindungs-Code ist unvollständig.');
-  return { url: o.u, key: o.k, code: o.c };
+  return { url: normUrl(o.u), key: o.k.trim(), code: o.c };
 }
 export async function testConnection(url, key) {
   const k = key.trim();
   const h = { apikey: k }; if (k.startsWith('eyJ')) h.Authorization = 'Bearer ' + k;
   let r;
-  try { r = await fetch(url.replace(/\/+$/, '') + '/rest/v1/paare?select=id&limit=1', { headers: h }); }
+  try { r = await fetch(normUrl(url) + '/rest/v1/paare?select=id&limit=1', { headers: h }); }
   catch { throw new Error('Supabase nicht erreichbar. Stimmt die Adresse?'); }
-  if (r.status === 401 || r.status === 403) throw new Error('Der Schlüssel wurde abgelehnt.');
-  if (r.status === 404) throw new Error('Tabelle „paare“ fehlt. Bitte den SQL-Befehl ausführen.');
-  if (!r.ok) { const t = await r.text(); throw new Error(/paare/.test(t) ? 'Tabelle „paare“ fehlt. Bitte den SQL-Befehl ausführen.' : `Supabase-Fehler ${r.status}`); }
+  if (!r.ok) throw new Error(await explain(r));
   return true;
 }

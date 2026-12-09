@@ -745,8 +745,8 @@ function syncSection() {
     <p>Damit beide iPhones immer denselben Stand haben, braucht die App einen kleinen, kostenlosen Online-Speicher bei Supabase. Das richtet ihr einmal ein.</p>
     <details class="help"><summary>So geht’s (etwa 5 Minuten)</summary><ol>
       <li>Auf <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a> kostenlos anmelden und „New project“ anlegen. Name egal, Region Frankfurt, Passwort merken.</li>
-      <li>Im Projekt links „SQL Editor“ öffnen, den Befehl unten einfügen und „Run“ tippen.</li>
-      <li>Unter „Project Settings“ → „API“ (oder „Data API“) die „Project URL“ kopieren und unten einfügen.</li>
+      <li>Im Projekt links „SQL Editor“ öffnen, den Befehl unten einfügen und „Run“ tippen. Mehrmals ausführen schadet nicht.</li>
+      <li>Unter „Project Settings“ → „API“ (oder „Data API“) die „Project URL“ kopieren und unten einfügen. Sie sieht so aus: https://abc….supabase.co</li>
       <li>Unter „API Keys“ den „publishable“ bzw. „anon public“ Schlüssel kopieren und unten einfügen.</li></ol>
       <button class="btn wide" id="sqlc" style="margin:8px 0">SQL-Befehl kopieren</button>
       <pre style="font-size:12px;white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px">${esc(sync.SQL)}</pre></details>
@@ -763,8 +763,9 @@ function syncSection() {
 function bindSync() {
   if ($('#sqlc')) $('#sqlc').onclick = async () => { try { await navigator.clipboard.writeText(sync.SQL); toast('SQL-Befehl kopiert'); } catch { toast('Bitte den Text unten markieren und kopieren.'); } };
   if ($('#scon')) $('#scon').onclick = async () => {
-    const url = $('#su').value.trim(), k = $('#sk').value.trim(), out = $('#ss');
-    if (!/^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(url) || !k) { out.innerHTML = '<span class="err">Bitte Adresse und Schlüssel eintragen.</span>'; return; }
+    const url = sync.normUrl($('#su').value), k = $('#sk').value.trim(), out = $('#ss');
+    if (!$('#su').value.trim() || !k) { out.innerHTML = '<span class="err">Bitte Adresse und Schlüssel eintragen.</span>'; return; }
+    $('#su').value = url;
     out.textContent = 'Prüfe …';
     try {
       await sync.testConnection(url, k);
